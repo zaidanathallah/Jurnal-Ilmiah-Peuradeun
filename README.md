@@ -5,7 +5,7 @@ Full-stack clone of **Jurnal Ilmiah Peuradeun** (*The Indonesian Journal of the 
 ## Tech Stack
 
 - **Frontend**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Lucide Icons
-- **Database & ORM**: Prisma ORM (SQLite local default via `prisma/dev.db`, PostgreSQL-ready via `DATABASE_URL`)
+- **Database & ORM**: Prisma ORM + MySQL 8.4 / MariaDB (`jurnal_peuradeun`, `utf8mb4_unicode_ci`)
 - **Authentication & RBAC**: JWT session cookies (`jose`) + password hashing (`bcryptjs`) supporting `ADMIN`, `EDITOR_IN_CHIEF`, `MANAGING_EDITOR`, `SECTION_EDITOR`, `REVIEWER`, `AUTHOR`, and `READER`
 - **PDF Processing Engine**: `pdf-lib` + `pdfjs-dist` for full-text search extraction, page counting, metadata stamping (`Vol. X, No. X, XXX`, `Pages`, `DOI`, `Published`), inline PDF viewer, and binary downloads
 - **Academic Interoperability**: Google Scholar `<meta name="citation_*">` & Dublin Core tags, Atom / RSS 2.0 / RSS 1.0 web feeds, OAI-PMH 2.0 (`/index.php/jipeuradeun/oai`), BibTeX / RIS citation exports, and 6 citation format styles (`APA`, `IEEE`, `Chicago`, `Harvard`, `MLA`, `Vancouver`)
@@ -21,7 +21,7 @@ Full-stack clone of **Jurnal Ilmiah Peuradeun** (*The Indonesian Journal of the 
    ```bash
    cp .env.example .env
    ```
-   Edit `.env` for local development if needed (replace `AUTH_SECRET` with a secure random 32+ character string; default `DATABASE_URL="file:./dev.db"` requires zero external database setup).
+   Edit `.env` for local MySQL (e.g. Laragon: `DATABASE_URL="mysql://root:@127.0.0.1:3306/jurnal_peuradeun"`) and replace `AUTH_SECRET` with a secure random 32+ character string. Create the database `jurnal_peuradeun` (`utf8mb4_unicode_ci`) if not already created.
 
 3. **Initialize Prisma client, database schema, and seed data**:
    ```bash

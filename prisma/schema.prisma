@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -12,11 +12,11 @@ model User {
   email        String   @unique
   username     String   @unique
   passwordHash String
-  fullName     String
-  affiliation  String?
+  fullName     String   @db.VarChar(255)
+  affiliation  String?  @db.Text
   country      String?
   orcid        String?
-  bio          String?
+  bio          String?  @db.Text
   role         String   @default("AUTHOR")
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
@@ -29,21 +29,21 @@ model User {
 
 model JournalConfig {
   id              Int      @id @default(1)
-  title           String
-  subtitle        String
+  title           String   @db.VarChar(500)
+  subtitle        String   @db.VarChar(500)
   acronym         String   @default("JIP")
   issnPrint       String
   issnOnline      String
   doiPrefix       String
-  editorInChief   String
-  managingEditor  String
-  publisher       String
+  editorInChief   String   @db.VarChar(255)
+  managingEditor  String   @db.VarChar(255)
+  publisher       String   @db.VarChar(255)
   country         String
-  frequency       String
-  description     String
-  accreditation   String
-  licenseUrl      String
-  licenseName     String
+  frequency       String   @db.VarChar(255)
+  description     String   @db.LongText
+  accreditation   String   @db.Text
+  licenseUrl      String   @db.VarChar(500)
+  licenseName     String   @db.VarChar(500)
   submissionsOpen Boolean  @default(true)
   updatedAt       DateTime @updatedAt
 }
@@ -53,9 +53,9 @@ model Issue {
   volume      Int
   number      Int
   year        Int
-  title       String
-  description String?
-  coverImage  String    @default("/images/peuradeun/journal-cover.jpg")
+  title       String    @db.VarChar(500)
+  description String?   @db.Text
+  coverImage  String    @default("/images/peuradeun/journal-cover.jpg") @db.VarChar(500)
   publishedAt DateTime?
   isPublished Boolean   @default(false)
   isCurrent   Boolean   @default(false)
@@ -70,11 +70,11 @@ model Article {
   issueId           Int?
   submitterId       String?
   section           String    @default("Articles")
-  title             String
-  subtitle          String?
-  abstract          String
-  keywords          String
-  doi               String?
+  title             String    @db.Text
+  subtitle          String?   @db.Text
+  abstract          String    @db.LongText
+  keywords          String    @db.Text
+  doi               String?   @db.VarChar(255)
   pages             String?
   receivedAt        DateTime?
   acceptedAt        DateTime?
@@ -83,10 +83,10 @@ model Article {
   submissionStep    Int       @default(1)
   checklistAccepted Boolean   @default(false)
   copyrightAccepted Boolean   @default(false)
-  commentsToEditor  String?
-  manuscriptPath    String?
-  manuscriptName    String?
-  fullTextIndex     String?
+  commentsToEditor  String?   @db.Text
+  manuscriptPath    String?   @db.VarChar(500)
+  manuscriptName    String?   @db.VarChar(500)
+  fullTextIndex     String?   @db.LongText
   abstractViews     Int       @default(0)
   pdfDownloads      Int       @default(0)
   createdAt         DateTime  @default(now())
@@ -108,9 +108,9 @@ model ArticleAuthor {
   id              Int     @id @default(autoincrement())
   articleId       Int
   order           Int     @default(1)
-  fullName        String
-  email           String?
-  affiliation     String?
+  fullName        String  @db.VarChar(255)
+  email           String? @db.VarChar(255)
+  affiliation     String? @db.Text
   country         String?
   orcid           String?
   isCorresponding Boolean @default(false)
@@ -125,8 +125,8 @@ model CitationReference {
   id        Int     @id @default(autoincrement())
   articleId Int
   order     Int
-  rawText   String
-  doiUrl    String?
+  rawText   String  @db.Text
+  doiUrl    String? @db.VarChar(512)
 
   article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
 
@@ -138,8 +138,8 @@ model ArticleGalley {
   articleId Int
   label     String
   type      String
-  filePath  String?
-  fileName  String?
+  filePath  String?  @db.VarChar(500)
+  fileName  String?  @db.VarChar(500)
   fileSize  Int      @default(0)
   pageCount Int      @default(0)
   isStamped Boolean  @default(false)
@@ -159,8 +159,8 @@ model ReviewAssignment {
   round            Int       @default(1)
   status           String    @default("PENDING")
   recommendation   String?
-  commentsToAuthor String?
-  commentsToEditor String?
+  commentsToAuthor String?   @db.LongText
+  commentsToEditor String?   @db.LongText
   dueDate          DateTime?
   completedAt      DateTime?
   createdAt        DateTime  @default(now())
@@ -176,10 +176,10 @@ model EditorialLog {
   id        Int      @id @default(autoincrement())
   articleId Int
   actorId   String?
-  actorName String?
+  actorName String?  @db.VarChar(255)
   stage     String
-  action    String
-  notes     String?
+  action    String   @db.VarChar(500)
+  notes     String?  @db.Text
   createdAt DateTime @default(now())
 
   article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
@@ -191,9 +191,9 @@ model EditorialLog {
 model StaticPage {
   id          Int      @id @default(autoincrement())
   slug        String   @unique
-  title       String
+  title       String   @db.VarChar(500)
   category    String
-  contentHtml String
+  contentHtml String   @db.LongText
   updatedAt   DateTime @updatedAt
 }
 
@@ -203,19 +203,19 @@ model VisitorStat {
   uniqueVisitors Int      @default(412890)
   todayPageviews Int      @default(1842)
   monthPageviews Int      @default(46210)
-  countriesJson  String
+  countriesJson  String   @db.LongText
   updatedAt      DateTime @updatedAt
 }
 
 model ReviewerApplication {
   id          Int      @id @default(autoincrement())
-  fullName    String
-  email       String
-  affiliation String
+  fullName    String   @db.VarChar(255)
+  email       String   @db.VarChar(255)
+  affiliation String   @db.Text
   country     String
   orcid       String?
-  expertise   String
-  bio         String?
+  expertise   String   @db.Text
+  bio         String?  @db.Text
   status      String   @default("PENDING")
   createdAt   DateTime @default(now())
 }
