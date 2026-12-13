@@ -15,11 +15,11 @@ import {
   ZoomIn,
   X,
 } from "lucide-react";
-import { BASE_PATH, INDEXED_BY_LIST } from "@/lib/ojs-constants";
+import { BASE_PATH, EXTERNAL_LINKS, INDEXED_BY_LIST } from "@/lib/ojs-constants";
 
 function RowIcon({ icon }: { icon: React.ReactNode }) {
   return (
-    <span className="absolute left-[9px] top-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full bg-[#0f14b6] text-white grid place-items-center transition-all group-hover:bg-[#c9a227] group-hover:text-[#221864] group-hover:scale-110">
+    <span className="absolute left-[6px] md:left-[9px] top-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full bg-[#0f14b6] text-white grid place-items-center transition-all group-hover:bg-[#c9a227] group-hover:text-[#221864] group-hover:scale-110">
       {icon}
     </span>
   );
@@ -58,11 +58,11 @@ export function HeroJournalProfile() {
             <RowIcon icon={<Barcode size={10} />} />
             <p className="k">ISSN</p>
             <p className="v">
-              <a href="https://issn.perpusnas.go.id/terbit/detail/1377661617" target="_blank" rel="noopener noreferrer">
+              <a href={EXTERNAL_LINKS.issnPrint} target="_blank" rel="noopener noreferrer">
                 2338-8617
               </a>{" "}
               (print) ·{" "}
-              <a href="https://issn.perpusnas.go.id/terbit/detail/1429414056" target="_blank" rel="noopener noreferrer">
+              <a href={EXTERNAL_LINKS.issnOnline} target="_blank" rel="noopener noreferrer">
                 2443-2067
               </a>{" "}
               (online)
@@ -72,7 +72,7 @@ export function HeroJournalProfile() {
             <RowIcon icon={<Link2 size={10} />} />
             <p className="k">DOI Prefix</p>
             <p className="v">
-              <a href="https://search.crossref.org/?q=+2443-2067&from_ui=yes" target="_blank" rel="noopener noreferrer">
+              <a href={EXTERNAL_LINKS.crossref} target="_blank" rel="noopener noreferrer">
                 10.26811
               </a>{" "}
               by Crossref
@@ -82,7 +82,7 @@ export function HeroJournalProfile() {
             <RowIcon icon={<GraduationCap size={10} />} />
             <p className="k">Editor in Chief</p>
             <p className="v">
-              <a href="https://scholar.google.co.id/citations?user=cwUcbUQAAAAJ&hl=id&oi=ao" target="_blank" rel="noopener noreferrer">
+              <a href={EXTERNAL_LINKS.editorInChiefScholar} target="_blank" rel="noopener noreferrer">
                 Dr. Tabrani ZA, S.Pd.I., M.S.I., MA.
               </a>
             </p>
@@ -91,7 +91,7 @@ export function HeroJournalProfile() {
             <RowIcon icon={<User size={10} />} />
             <p className="k">Managing Editor</p>
             <p className="v">
-              <a href="https://scholar.google.co.id/citations?hl=id&user=Sa6X1ZcAAAAJ" target="_blank" rel="noopener noreferrer">
+              <a href={EXTERNAL_LINKS.managingEditorScholar} target="_blank" rel="noopener noreferrer">
                 Ramzi Murziqin, S.HI., MA.
               </a>
             </p>
@@ -100,7 +100,7 @@ export function HeroJournalProfile() {
             <RowIcon icon={<Building2 size={10} />} />
             <p className="k">Publisher</p>
             <p className="v">
-              <a href="https://www.scadindependent.org/" target="_blank" rel="noopener noreferrer">
+              <a href={`${EXTERNAL_LINKS.scad}/`} target="_blank" rel="noopener noreferrer">
                 SCAD Independent
               </a>
             </p>
@@ -119,20 +119,20 @@ export function HeroJournalProfile() {
             <RowIcon icon={<Globe size={10} />} />
             <p className="k">Indexed</p>
             <p className="v ixs">
-              <a href="https://www.scopus.com/sourceid/21101176849" target="_blank" rel="noopener noreferrer">
+              <a href={EXTERNAL_LINKS.scopus} target="_blank" rel="noopener noreferrer">
                 Scopus
               </a>
               <a
-                href="https://mjl.clarivate.com/search-results?issn=2338-8617&hide_exact_match_fl=true&utm_source=mjl&utm_medium=share-by-link&utm_campaign=search-results-share-these-results"
+                href={EXTERNAL_LINKS.wos}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 Web of Science
               </a>
-              <a href="https://sinta.kemdiktisaintek.go.id/journals/profile/1038" target="_blank" rel="noopener noreferrer">
+              <a href={EXTERNAL_LINKS.sinta} target="_blank" rel="noopener noreferrer">
                 Sinta
               </a>
-              <a href="https://scholar.google.co.id/citations?user=dPKTQQwAAAAJ&hl=id" target="_blank" rel="noopener noreferrer">
+              <a href={EXTERNAL_LINKS.googleScholar} target="_blank" rel="noopener noreferrer">
                 Google Scholar
               </a>
             </p>
@@ -147,7 +147,7 @@ export function HeroJournalProfile() {
         journal publishes scholarly articles that address key development issues in Asia across the domains of education,
         politics, law, economics, and socio-culture, with a particular emphasis on interdisciplinary and multidisciplinary
         approaches. JIP has been <Link href={`${BASE_PATH}/accredited`}>accredited</Link> Rank 1 (
-        <a href="https://sinta.kemdiktisaintek.go.id/journals/profile/1038" target="_blank" rel="noopener noreferrer">
+        <a href={EXTERNAL_LINKS.sinta} target="_blank" rel="noopener noreferrer">
           Sinta 1
         </a>
         ) by the Ministry of Education, Culture, Research, and Technology, the Republic of Indonesia, through the Decree
@@ -156,7 +156,7 @@ export function HeroJournalProfile() {
         MAS, Index Copernicus International, Moraref, Crossref, Google Scholar, OAJI, BASE, ROAD, Garuda, ROOT Indexing,
         and <Link href={`${BASE_PATH}/indexed`}>others</Link>. JIP offers open access to its content and is licensed
         under a Creative Commons Attribution-ShareAlike 4.0 International License (
-        <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">
+        <a href={EXTERNAL_LINKS.ccBySa} target="_blank" rel="noopener noreferrer">
           CC-BY-SA
         </a>
         ) as the optimal license for the publication, distribution, use, and reuse of scholarly works.

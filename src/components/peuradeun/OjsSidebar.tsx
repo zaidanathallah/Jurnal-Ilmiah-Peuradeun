@@ -41,7 +41,8 @@ import {
   MapPin,
   ChevronRight,
 } from "lucide-react";
-import { BASE_PATH, TOOL_RECOMMENDATIONS } from "@/lib/ojs-constants";
+import { BASE_PATH, EXTERNAL_LINKS, FLAG_COUNTER_ROWS, TOOL_RECOMMENDATIONS } from "@/lib/ojs-constants";
+import { FlagIconSvg } from "./FlagIconSvg";
 
 export interface LatestArticleItem {
   id: number;
@@ -59,7 +60,7 @@ export interface VisitorStatView {
 }
 
 interface OjsSidebarProps {
-  latestArticles: LatestArticleItem[];
+  latestArticles?: LatestArticleItem[];
   visitorStat: VisitorStatView;
 }
 
@@ -104,7 +105,9 @@ function SidebarItem({
   );
 }
 
-export function OjsSidebar({ latestArticles, visitorStat }: OjsSidebarProps) {
+export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
+  const paddedCounter = String(visitorStat.totalPageviews).padStart(8, "0");
+
   return (
     <aside className="pkp_structure_sidebar left" role="complementary">
       <h2 className="title pkp_screen_reader">menusidebar</h2>
@@ -119,7 +122,7 @@ export function OjsSidebar({ latestArticles, visitorStat }: OjsSidebarProps) {
             <a
               className="ph tall sjr p-2.5"
               title="SCImago Journal & Country Rank"
-              href="https://www.scimagojr.com/journalsearch.php?q=21101176849&tip=sid&exact=no"
+              href={EXTERNAL_LINKS.scimago}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -199,7 +202,7 @@ export function OjsSidebar({ latestArticles, visitorStat }: OjsSidebarProps) {
             <span>Publisher</span>
           </p>
           <div className="pics">
-            <a className="ph tall" href="https://www.scadindependent.org" target="_blank" rel="noopener noreferrer">
+            <a className="ph tall" href={EXTERNAL_LINKS.scad} target="_blank" rel="noopener noreferrer">
               <img src="/images/peuradeun/scad-independent.jpg" alt="SCAD Independent" className="max-w-full h-auto mx-auto" />
             </a>
           </div>
@@ -212,23 +215,23 @@ export function OjsSidebar({ latestArticles, visitorStat }: OjsSidebarProps) {
             <span>Indexed</span>
           </p>
           <div className="pics">
-            <a className="ph" href="https://www.scopus.com/sourceid/21101176849" target="_blank" rel="noopener noreferrer">
+            <a className="ph" href={EXTERNAL_LINKS.scopus} target="_blank" rel="noopener noreferrer">
               <img src="/images/peuradeun/idx-scopus.png" alt="Scopus" className="max-h-[44px] w-auto mx-auto" />
             </a>
             <a
               className="ph"
-              href="https://mjl.clarivate.com/search-results?issn=2338-8617"
+              href={EXTERNAL_LINKS.wos}
               target="_blank"
               rel="noopener noreferrer"
             >
               <img src="/images/peuradeun/idx-wos.jpg" alt="Web of Science" className="max-h-[44px] w-auto mx-auto" />
             </a>
-            <a className="ph" href="https://sinta.kemdiktisaintek.go.id/journals/profile/1038" target="_blank" rel="noopener noreferrer">
+            <a className="ph" href={EXTERNAL_LINKS.sinta} target="_blank" rel="noopener noreferrer">
               <img src="/images/peuradeun/idx-sinta.png" alt="Sinta 1" className="max-h-[44px] w-auto mx-auto" />
             </a>
             <a
               className="ph"
-              href="https://journals.indexcopernicus.com/search/journal/issue?issueId=all&journalId=31386"
+              href={EXTERNAL_LINKS.copernicus}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -263,12 +266,12 @@ export function OjsSidebar({ latestArticles, visitorStat }: OjsSidebarProps) {
           </p>
           <div className="sbm">
             <SidebarItem
-              href={`${BASE_PATH}/citationanalysis#ScopusCitationAnalysis`}
+              href={`${BASE_PATH}/citationanalysis#scopus`}
               label="Scopus Citation Analysis"
               icon={<TrendingUp size={12} />}
             />
             <SidebarItem
-              href={`${BASE_PATH}/citationanalysis#GoogleScholar`}
+              href={`${BASE_PATH}/citationanalysis#other`}
               label="Google Scholar Citation Analysis"
               icon={<GraduationCap size={12} />}
             />
@@ -296,129 +299,131 @@ export function OjsSidebar({ latestArticles, visitorStat }: OjsSidebarProps) {
           <span>Become a Reviewer</span>
         </Link>
 
-        {/* 12. Visitor Counter & Flag Counter */}
+        {/* 12. Visitor Counter (Statcounter Odometer) & Flag Counter */}
         <div className="sb">
           <p className="sbh">
             <MapPin size={13} className="text-[#f1d27a]" />
             <span>Visitor</span>
           </p>
-          <div className="rounded-[10px] border border-[#e4e2ec] bg-white p-2.5 space-y-2 text-[11px] font-display">
-            <div className="grid grid-cols-2 gap-1.5">
-              <div className="rounded-md bg-[#eceefc] px-2 py-1.5">
-                <div className="text-[9.5px] uppercase tracking-wider text-[#5d5f73] font-bold">Pageviews</div>
-                <div className="text-[13px] font-bold text-[#0f14b6] tabular-nums">
-                  {visitorStat.totalPageviews.toLocaleString("en-US")}
-                </div>
-              </div>
-              <div className="rounded-md bg-[#f7efd2] px-2 py-1.5">
-                <div className="text-[9.5px] uppercase tracking-wider text-[#8a6a0e] font-bold">Unique</div>
-                <div className="text-[13px] font-bold text-[#1d1d2b] tabular-nums">
-                  {visitorStat.uniqueVisitors.toLocaleString("en-US")}
-                </div>
-              </div>
-              <div className="rounded-md bg-[#f7f7fd] px-2 py-1 border border-[#e4e2ec]">
-                <span className="text-[#5d5f73]">Today: </span>
-                <strong className="text-[#1d1d2b] tabular-nums">{visitorStat.todayPageviews.toLocaleString("en-US")}</strong>
-              </div>
-              <div className="rounded-md bg-[#f7f7fd] px-2 py-1 border border-[#e4e2ec]">
-                <span className="text-[#5d5f73]">Month: </span>
-                <strong className="text-[#1d1d2b] tabular-nums">{visitorStat.monthPageviews.toLocaleString("en-US")}</strong>
-              </div>
-            </div>
+          <div className="pics">
+            <a
+              className="ph sc"
+              title="Statcounter — Jurnal Ilmiah Peuradeun"
+              href={EXTERNAL_LINKS.statcounter}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span
+                className="inline-block bg-[#0b0b0b] text-white font-mono text-[11px] font-bold tracking-[0.09em] px-2 py-[2px] border border-[#9b9b9b] shadow-[inset_0_0_0_1px_#000,0_1px_2px_rgba(0,0,0,0.2)] tabular-nums"
+                aria-label={`Visitor counter ${paddedCounter}`}
+              >
+                {paddedCounter}
+              </span>
+            </a>
 
-            <div className="border-t border-[#e4e2ec] pt-2">
-              <div className="text-[9.5px] uppercase tracking-wider text-[#5d5f73] font-bold mb-1.5">
-                Visitors by Country
+            <a
+              className="ph tall !p-1.5 no-underline"
+              title="Flag Counter — Jurnal Ilmiah Peuradeun"
+              href={EXTERNAL_LINKS.flagCounter}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <div className="w-full border border-[#cccccc] rounded-[3px] bg-white overflow-hidden font-sans text-black">
+                <div className="flex items-center justify-between px-2 pt-1.5 pb-1">
+                  <span className="text-[13px] font-bold leading-none text-black">Visitors</span>
+                  <span className="text-[9px] font-normal text-[#333333] leading-none">
+                    See more&#9654;
+                  </span>
+                </div>
+                <div className="px-2 pb-1.5 space-y-[3px]">
+                  {FLAG_COUNTER_ROWS.map((row, rIdx) => (
+                    <div key={rIdx} className="grid grid-cols-3 gap-x-1.5 items-center">
+                      {row.map((country) => (
+                        <div
+                          key={country.code}
+                          className="flex items-center gap-1 min-w-0"
+                          title={country.name}
+                        >
+                          <FlagIconSvg code={country.code} title={country.name} />
+                          <span className="text-[10px] font-normal leading-tight text-black tabular-nums truncate">
+                            {country.count}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <div className="bg-[#bcbcbc] px-1.5 py-[2px] flex items-center justify-end gap-1 text-white">
+                  <span className="inline-flex items-center justify-center rounded-[2px] border border-white/70 bg-[#9b9b9b] px-1 text-[8px] font-bold leading-tight">
+                    FC
+                  </span>
+                  <span className="text-[9.5px] font-bold tracking-wider uppercase leading-none">
+                    FLAG
+                  </span>
+                  <span className="text-[9.5px] font-normal bg-[#7f7f7f] px-1 rounded-[1px] leading-tight">
+                    counter
+                  </span>
+                </div>
               </div>
-              <div className="grid grid-cols-3 gap-1">
-                {visitorStat.countries.slice(0, 12).map((c) => (
-                  <div
-                    key={c.code}
-                    className="flex items-center justify-between rounded bg-[#f7f7fd] px-1.5 py-0.5 text-[10px]"
-                    title={c.name}
-                  >
-                    <span>
-                      {c.flag} {c.code}
-                    </span>
-                    <span className="font-bold text-[#0f14b6] tabular-nums">
-                      {c.count >= 1000 ? `${Math.round(c.count / 1000)}k` : c.count}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            </a>
           </div>
-          <Link className="other" href={`${BASE_PATH}/statistics`}>
+          <a
+            className="other"
+            href={EXTERNAL_LINKS.statcounter}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             View Stats &rarr;
-          </Link>
+          </a>
         </div>
 
         {/* Instagram link */}
         <a
           className="ig block text-center"
-          href="https://www.instagram.com/scadindependent"
+          href={EXTERNAL_LINKS.instagram}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="SCAD Independent on Instagram"
+          aria-label="Follow SCAD Independent on Instagram"
         >
           <img
             src="/images/peuradeun/instagram.png"
-            alt="SCAD Independent Instagram"
-            width={100}
-            height={100}
-            className="mx-auto rounded-xl"
+            alt="Follow us on Instagram (@scadindependent)"
+            width={807}
+            height={258}
+            className="mx-auto block w-full max-w-[205px] h-auto"
           />
         </a>
 
-        {/* 13. Latest publications + Feeds */}
+        {/* 13. Latest publications (Standard OJS WebFeed block: heading + 3 XML feed badges) */}
         <div className="pkp_block block_web_feed pt-1">
-          <p className="sbh mb-2">
-            <BookOpen size={13} className="text-[#f1d27a]" />
-            <span>Latest publications</span>
-          </p>
-          <div className="rounded-[10px] border border-[#e4e2ec] bg-white p-2.5 space-y-2">
-            {latestArticles.length > 0 && (
-              <ul className="space-y-2 m-0 p-0 list-none">
-                {latestArticles.map((art) => (
-                  <li key={art.id} className="border-b border-dashed border-[#e4e2ec] pb-1.5 last:border-b-0 last:pb-0">
-                    <Link
-                      href={`${BASE_PATH}/article/view/${art.id}`}
-                      className="block text-[11.5px] font-semibold leading-snug text-[#0f14b6] hover:text-[#0a0e86] hover:underline"
-                    >
-                      {art.title}
-                    </Link>
-                    <div className="text-[10.5px] text-[#5d5f73] mt-0.5 truncate">
-                      {art.authors.map((a) => a.fullName).join(", ")}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="pt-1.5 border-t border-[#e4e2ec] flex items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#5d5f73]">Feeds:</span>
-              <a
-                href={`${BASE_PATH}/gateway/plugin/WebFeedGatewayPlugin/atom`}
-                title="Atom 1.0 Feed"
-                className="hover:opacity-80"
-              >
-                <img src="/images/peuradeun/atom.svg" alt="Atom logo" className="h-5 w-auto" />
-              </a>
-              <a
-                href={`${BASE_PATH}/gateway/plugin/WebFeedGatewayPlugin/rss2`}
-                title="RSS 2.0 Feed"
-                className="hover:opacity-80"
-              >
-                <img src="/images/peuradeun/rss2.svg" alt="RSS2 logo" className="h-5 w-auto" />
-              </a>
-              <a
-                href={`${BASE_PATH}/gateway/plugin/WebFeedGatewayPlugin/rss`}
-                title="RSS 1.0 Feed"
-                className="hover:opacity-80"
-              >
-                <img src="/images/peuradeun/rss1.svg" alt="RSS1 logo" className="h-5 w-auto" />
-              </a>
-            </div>
+          <h2 className="title">Latest publications</h2>
+          <div className="content">
+            <ul>
+              <li>
+                <a
+                  href={`${BASE_PATH}/gateway/plugin/WebFeedGatewayPlugin/atom`}
+                  title="Atom 1.0 Feed"
+                >
+                  <img src="/images/peuradeun/atom.svg" alt="Atom logo" className="h-[18px] w-auto" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`${BASE_PATH}/gateway/plugin/WebFeedGatewayPlugin/rss2`}
+                  title="RSS 2.0 Feed"
+                >
+                  <img src="/images/peuradeun/rss2.svg" alt="RSS2 logo" className="h-[18px] w-auto" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`${BASE_PATH}/gateway/plugin/WebFeedGatewayPlugin/rss`}
+                  title="RSS 1.0 Feed"
+                >
+                  <img src="/images/peuradeun/rss1.svg" alt="RSS1 logo" className="h-[18px] w-auto" />
+                </a>
+              </li>
+            </ul>
           </div>
         </div>
       </div>

@@ -35,24 +35,25 @@ export function PdfGalleyViewer({
 
   return (
     <div className="flex flex-col h-screen w-screen bg-[#2e3038] overflow-hidden">
-      <header className="header_view flex items-center justify-between gap-3 h-[46px] px-3 bg-[#0f14b6] border-b-[3px] border-[#c9a227] text-white flex-none">
+      <header className="header_view flex items-center justify-between gap-2 sm:gap-3 h-[46px] px-2 sm:px-3 bg-[#0f14b6] border-b-[3px] border-[#c9a227] text-white flex-none">
         <Link
           href={`${BASE_PATH}/article/view/${articleId}`}
-          className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 font-display text-[12px] font-bold text-white no-underline hover:bg-[#c9a227] hover:text-[#221864] transition-colors flex-none"
+          className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full bg-white/15 px-2.5 sm:px-3 py-1.5 font-display text-[11px] sm:text-[12px] font-bold text-white no-underline hover:bg-[#c9a227] hover:text-[#221864] transition-colors flex-none whitespace-nowrap"
         >
           <ArrowLeft size={14} />
-          <span>Return to Article Details</span>
+          <span className="sm:hidden">Article</span>
+          <span className="hidden sm:inline">Return to Article Details</span>
         </Link>
 
         <Link
           href={`${BASE_PATH}/article/view/${articleId}`}
-          className="title truncate font-display text-[13.5px] font-bold text-white no-underline hover:text-[#f1d27a]"
+          className="title flex-1 min-w-0 truncate font-display text-[12px] sm:text-[13.5px] font-bold text-white no-underline hover:text-[#f1d27a]"
           title={title}
         >
           {title}
         </Link>
 
-        <div className="flex items-center gap-2 flex-none">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-none">
           {pageCount > 0 && (
             <span className="hidden sm:inline-block rounded-full bg-[#0a0e86] px-2.5 py-1 font-display text-[11px] font-semibold text-[#f1d27a]">
               {pageCount} pages
@@ -79,7 +80,7 @@ export function PdfGalleyViewer({
                 article_title: title,
               })
             }
-            className="download inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 font-display text-[12px] font-bold text-[#0f14b6] no-underline hover:bg-[#c9a227] hover:text-[#221864] transition-colors"
+            className="download inline-flex items-center gap-1 sm:gap-1.5 rounded-full bg-white px-2.5 sm:px-3.5 py-1.5 font-display text-[11px] sm:text-[12px] font-bold text-[#0f14b6] no-underline hover:bg-[#c9a227] hover:text-[#221864] transition-colors whitespace-nowrap"
           >
             <Download size={14} />
             <span className="label">Download</span>

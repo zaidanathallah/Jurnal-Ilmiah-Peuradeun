@@ -19,7 +19,7 @@ import {
   Mail,
   User,
 } from "lucide-react";
-import { BASE_PATH } from "@/lib/ojs-constants";
+import { BASE_PATH, EXTERNAL_LINKS } from "@/lib/ojs-constants";
 import { trackGaEvent } from "@/lib/analytics";
 import {
   formatCitation,
@@ -298,7 +298,7 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
                     <a
                       key={ca.id}
                       href={`mailto:${ca.email}`}
-                      className="text-[#1a2fd6] font-semibold hover:underline"
+                      className="text-[#1a2fd6] font-semibold hover:underline break-all"
                     >
                       {ca.email}
                     </a>
@@ -599,8 +599,8 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
                   {article.authors.map((a) => a.fullName).join(", ")} (Author)
                 </p>
                 <a
-                  rel="license"
-                  href="https://creativecommons.org/licenses/by-sa/4.0/"
+                  rel="license noopener noreferrer"
+                  href={EXTERNAL_LINKS.ccBySa}
                   target="_blank"
                   className="inline-block"
                 >
@@ -614,7 +614,7 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
                 <p className="m-0">
                   This work is licensed under a{" "}
                   <a
-                    href="https://creativecommons.org/licenses/by-sa/4.0/"
+                    href={EXTERNAL_LINKS.ccBySa}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-[#0f14b6] font-semibold no-underline hover:underline"

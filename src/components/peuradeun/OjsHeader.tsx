@@ -4,8 +4,32 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, Menu, Search, User, LayoutDashboard, LogOut, X } from "lucide-react";
-import { BASE_PATH } from "@/lib/ojs-constants";
+import { BASE_PATH, EXTERNAL_LINKS } from "@/lib/ojs-constants";
 import type { SessionPayload } from "@/lib/auth";
+
+const HEADER_BADGES = [
+  {
+    href: EXTERNAL_LINKS.scopus,
+    title: "Indexed in Scopus (Source ID: 21101176849)",
+    ariaLabel: "Indexed in Scopus",
+    desktopStyle: { left: "78.42%", top: "51.39%", width: "6.21%", height: "16.39%" },
+    mobileStyle: { left: "24.17%", top: "67%", width: "16.67%", height: "10.5%" },
+  },
+  {
+    href: EXTERNAL_LINKS.wos,
+    title: "Indexed in Clarivate Analytics — Web of Science (ESCI)",
+    ariaLabel: "Indexed in Clarivate Analytics Web of Science",
+    desktopStyle: { left: "85.08%", top: "51.39%", width: "6.21%", height: "16.39%" },
+    mobileStyle: { left: "41.67%", top: "67%", width: "16.67%", height: "10.5%" },
+  },
+  {
+    href: EXTERNAL_LINKS.sinta,
+    title: "Accredited Sinta 1 — Kemdiktisaintek",
+    ariaLabel: "Indexed in Sinta 1",
+    desktopStyle: { left: "91.75%", top: "51.39%", width: "6.21%", height: "16.39%" },
+    mobileStyle: { left: "59.17%", top: "67%", width: "16.67%", height: "10.5%" },
+  },
+];
 
 const ABOUT_DROPDOWN = [
   { label: "About the Journal", href: `${BASE_PATH}/about` },
@@ -57,13 +81,13 @@ export function OjsHeader({ session }: OjsHeaderProps) {
         <div className="pkp_site_name_wrapper">
           <button
             type="button"
-            className="pkp_site_nav_toggle md:hidden absolute top-2 left-2 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#07053d]/70 text-white font-display text-xs font-bold backdrop-blur"
+            className="pkp_site_nav_toggle md:hidden absolute top-2 left-2 z-30 inline-flex items-center justify-center w-10 h-10 rounded-[10px] bg-[#07053d]/65 border border-white/20 text-white backdrop-blur hover:bg-[#0f14b6] transition-colors"
             onClick={() => setMobileOpen((v) => !v)}
             aria-expanded={mobileOpen}
             aria-label="Open Menu"
           >
-            {mobileOpen ? <X size={16} /> : <Menu size={16} />}
-            <span>Open Menu</span>
+            {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+            <span className="sr-only">Open Menu</span>
           </button>
 
           <h1 className="pkp_screen_reader">Jurnal Ilmiah Peuradeun</h1>
@@ -82,38 +106,33 @@ export function OjsHeader({ session }: OjsHeaderProps) {
               </picture>
             </Link>
 
-            {/* Clickable INDEXED IN overlay badges (Scopus, Clarivate WoS, Sinta) */}
-            <a
-              href="https://www.scopus.com/sourceid/21101176849"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Indexed in Scopus (Source ID: 21101176849)"
-              aria-label="Indexed in Scopus"
-              className="hidden md:block absolute z-20 rounded-[5px] border border-transparent transition-all duration-150 hover:scale-[1.04] hover:border-[#f5c518] hover:bg-white/10 hover:shadow-[0_0_14px_rgba(245,197,24,0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c518]"
-              style={{ left: "78.42%", top: "51.39%", width: "6.21%", height: "16.39%" }}
-            />
-            <a
-              href="https://mjl.clarivate.com/search-results?issn=2338-8617&hide_exact_match_fl=true&utm_source=mjl&utm_medium=share-by-link&utm_campaign=search-results-share-these-results"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Indexed in Clarivate Analytics — Web of Science (ESCI)"
-              aria-label="Indexed in Clarivate Analytics Web of Science"
-              className="hidden md:block absolute z-20 rounded-[5px] border border-transparent transition-all duration-150 hover:scale-[1.04] hover:border-[#f5c518] hover:bg-white/10 hover:shadow-[0_0_14px_rgba(245,197,24,0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c518]"
-              style={{ left: "85.08%", top: "51.39%", width: "6.21%", height: "16.39%" }}
-            />
-            <a
-              href="https://sinta.kemdiktisaintek.go.id/journals/profile/1038"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Accredited Sinta 1 — Kemdiktisaintek"
-              aria-label="Indexed in Sinta 1"
-              className="hidden md:block absolute z-20 rounded-[5px] border border-transparent transition-all duration-150 hover:scale-[1.04] hover:border-[#f5c518] hover:bg-white/10 hover:shadow-[0_0_14px_rgba(245,197,24,0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c518]"
-              style={{ left: "91.75%", top: "51.39%", width: "6.21%", height: "16.39%" }}
-            />
+            {/* Clickable INDEXED IN overlay badges (Desktop 1280+ and Mobile 390) */}
+            {HEADER_BADGES.map((badge) => (
+              <React.Fragment key={badge.ariaLabel}>
+                <a
+                  href={badge.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={badge.title}
+                  aria-label={badge.ariaLabel}
+                  className="hidden md:block absolute z-20 rounded-[5px] border border-transparent transition-all duration-150 hover:scale-[1.04] hover:border-[#f5c518] hover:bg-white/10 hover:shadow-[0_0_14px_rgba(245,197,24,0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c518]"
+                  style={badge.desktopStyle}
+                />
+                <a
+                  href={badge.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={badge.title}
+                  aria-label={`${badge.ariaLabel} (Mobile)`}
+                  className="md:hidden absolute z-20 rounded-[6px] border border-transparent active:border-[#f5c518] active:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c518]"
+                  style={badge.mobileStyle}
+                />
+              </React.Fragment>
+            ))}
           </div>
         </div>
 
-        <div className="pkp_navigation_user_wrapper" id="navigationUserWrapper">
+        <div className="pkp_navigation_user_wrapper hidden md:block" id="navigationUserWrapper">
           <ul id="navigationUser" className="pkp_navigation_user pkp_nav_list">
             {session ? (
               <>
@@ -225,6 +244,56 @@ export function OjsHeader({ session }: OjsHeaderProps) {
 
           {mobileOpen && (
             <div className="md:hidden bg-[#fbefc4] border-t-[3px] border-[#c9a227] px-4 py-3 space-y-1 font-display text-xs font-bold uppercase text-[#0a0e86]">
+              {/* Account actions moved into mobile menu drawer */}
+              <div className="flex flex-wrap items-center gap-2 pb-2 mb-2 border-b border-[#e5d292]">
+                {session ? (
+                  <>
+                    <Link
+                      href={`${BASE_PATH}/submissions`}
+                      onClick={() => setMobileOpen(false)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0f14b6] px-3.5 py-1.5 text-white text-[11.5px] normal-case"
+                    >
+                      <LayoutDashboard size={13} className="text-[#f5d76e]" />
+                      <span>Dashboard</span>
+                    </Link>
+                    {["ADMIN", "JOURNAL_MANAGER", "EDITOR_IN_CHIEF", "MANAGING_EDITOR"].includes(session.role) && (
+                      <Link
+                        href={`${BASE_PATH}/manageIssues`}
+                        onClick={() => setMobileOpen(false)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#0f14b6] px-3 py-1.5 text-[#0f14b6] text-[11.5px] normal-case"
+                      >
+                        <span>Issues</span>
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#07053d] px-3 py-1.5 text-white text-[11.5px] normal-case ml-auto"
+                    >
+                      <LogOut size={13} />
+                      <span>Logout ({session.fullName.split(" ")[0]})</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href={`${BASE_PATH}/user/register`}
+                      onClick={() => setMobileOpen(false)}
+                      className="flex-1 text-center rounded-full bg-white border border-[#0f14b6] px-3 py-1.5 text-[#0f14b6] text-[12px] normal-case"
+                    >
+                      Register
+                    </Link>
+                    <Link
+                      href={`${BASE_PATH}/login`}
+                      onClick={() => setMobileOpen(false)}
+                      className="flex-1 text-center rounded-full bg-[#0f14b6] px-3 py-1.5 text-white text-[12px] normal-case"
+                    >
+                      Login
+                    </Link>
+                  </>
+                )}
+              </div>
+
               <Link href={BASE_PATH} onClick={() => setMobileOpen(false)} className="block py-2 px-3 rounded-lg hover:bg-[#0f14b6] hover:text-white">
                 HOME
               </Link>

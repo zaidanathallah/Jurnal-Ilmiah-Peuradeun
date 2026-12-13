@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { ChevronRight, ArrowUp } from "lucide-react";
-import { BASE_PATH } from "@/lib/ojs-constants";
+import { BASE_PATH, EXTERNAL_LINKS } from "@/lib/ojs-constants";
 
 export function OjsFooter() {
   return (
@@ -23,7 +23,7 @@ export function OjsFooter() {
                 <p className="mt-1 text-[13px] text-[#c9cef7] m-0">
                   Published by{" "}
                   <a
-                    href="https://www.scadindependent.org"
+                    href={EXTERNAL_LINKS.scad}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-white font-bold no-underline hover:text-[#f1d27a] hover:underline"
@@ -37,7 +37,7 @@ export function OjsFooter() {
                 </p>
                 <p className="text-[13px] text-[#dfe2ff] flex flex-wrap items-center gap-2.5 m-0">
                   <a
-                    href="https://creativecommons.org/licenses/by-sa/4.0/"
+                    href={EXTERNAL_LINKS.ccBySa}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -52,7 +52,7 @@ export function OjsFooter() {
                   <span>
                     JIP is licensed under{" "}
                     <a
-                      href="https://creativecommons.org/licenses/by-sa/4.0/"
+                      href={EXTERNAL_LINKS.ccBySa}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-[#f1d27a] no-underline hover:underline"

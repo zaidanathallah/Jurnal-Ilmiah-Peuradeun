@@ -6,11 +6,12 @@ import { sanitizeEditorialHtml } from "@/lib/security";
 function cleanContentHtml(raw: string): string {
   // Remove trailing closing pkp_structure_main div if captured from raw HTML
   let html = raw.replace(/<\/div>\s*<!--\s*pkp_structure_main\s*-->\s*$/i, "");
-  // Rewrite external Peuradeun site links to local routes
+  // Rewrite external Peuradeun site links to local routes and fix malformed Clarivate colon typo from live HTML
   html = html.replace(
     /https?:\/\/(?:www\.)?journal\.scadindependent\.org\/index\.php\/jipeuradeun/gi,
     BASE_PATH
   );
+  html = html.replace(/https:\/\/mjl\.clarivate\.com:\//gi, "https://mjl.clarivate.com/");
   return sanitizeEditorialHtml(html);
 }
 

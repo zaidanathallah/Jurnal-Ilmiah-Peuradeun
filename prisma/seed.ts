@@ -293,18 +293,21 @@ async function seedConfigAndStats() {
   });
 
   const countries = [
-    { code: "ID", name: "Indonesia", flag: "🇮🇩", count: 842100 },
-    { code: "MY", name: "Malaysia", flag: "🇲🇾", count: 194300 },
-    { code: "US", name: "United States", flag: "🇺🇸", count: 98420 },
-    { code: "GB", name: "United Kingdom", flag: "🇬🇧", count: 44120 },
-    { code: "AU", name: "Australia", flag: "🇦🇺", count: 38900 },
-    { code: "SG", name: "Singapore", flag: "🇸🇬", count: 29140 },
-    { code: "IN", name: "India", flag: "🇮🇳", count: 24800 },
-    { code: "SA", name: "Saudi Arabia", flag: "🇸🇦", count: 19620 },
-    { code: "NL", name: "Netherlands", flag: "🇳🇱", count: 15430 },
-    { code: "DE", name: "Germany", flag: "🇩🇪", count: 12910 },
-    { code: "JP", name: "Japan", flag: "🇯🇵", count: 11200 },
-    { code: "TR", name: "Turkey", flag: "🇹🇷", count: 9840 },
+    { code: "ID", name: "Indonesia", flag: "🇮🇩", count: 7142 },
+    { code: "US", name: "United States", flag: "🇺🇸", count: 1155 },
+    { code: "MY", name: "Malaysia", flag: "🇲🇾", count: 400 },
+    { code: "IN", name: "India", flag: "🇮🇳", count: 354 },
+    { code: "PH", name: "Philippines", flag: "🇵🇭", count: 346 },
+    { code: "FR", name: "France", flag: "🇫🇷", count: 123 },
+    { code: "CN", name: "China", flag: "🇨🇳", count: 112 },
+    { code: "SG", name: "Singapore", flag: "🇸🇬", count: 104 },
+    { code: "GB", name: "United Kingdom", flag: "🇬🇧", count: 99 },
+    { code: "DE", name: "Germany", flag: "🇩🇪", count: 95 },
+    { code: "JP", name: "Japan", flag: "🇯🇵", count: 69 },
+    { code: "TR", name: "Turkey", flag: "🇹🇷", count: 60 },
+    { code: "NL", name: "Netherlands", flag: "🇳🇱", count: 51 },
+    { code: "PL", name: "Poland", flag: "🇵🇱", count: 50 },
+    { code: "TH", name: "Thailand", flag: "🇹🇭", count: 46 },
   ];
 
   await prisma.visitorStat.upsert({
@@ -312,7 +315,7 @@ async function seedConfigAndStats() {
     update: {},
     create: {
       id: 1,
-      totalPageviews: 1482910,
+      totalPageviews: 761583,
       uniqueVisitors: 412890,
       todayPageviews: 1842,
       monthPageviews: 46210,

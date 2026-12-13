@@ -1,5 +1,54 @@
 export const BASE_PATH = "/index.php/jipeuradeun";
 
+export const EXTERNAL_LINKS = {
+  scopus: "https://www.scopus.com/sourceid/21101176849",
+  wos: "https://mjl.clarivate.com/search-results?issn=2338-8617&hide_exact_match_fl=true&utm_source=mjl&utm_medium=share-by-link&utm_campaign=search-results-share-these-results",
+  sinta: "https://sinta.kemdiktisaintek.go.id/journals/profile/1038",
+  copernicus: "https://journals.indexcopernicus.com/search/journal/issue?issueId=all&journalId=31386",
+  googleScholar: "https://scholar.google.co.id/citations?user=dPKTQQwAAAAJ&hl=id",
+  editorInChiefScholar: "https://scholar.google.co.id/citations?user=cwUcbUQAAAAJ&hl=id&oi=ao",
+  managingEditorScholar: "https://scholar.google.co.id/citations?hl=id&user=Sa6X1ZcAAAAJ",
+  issnPrint: "https://issn.perpusnas.go.id/terbit/detail/1377661617",
+  issnOnline: "https://issn.perpusnas.go.id/terbit/detail/1429414056",
+  crossref: "https://search.crossref.org/?q=+2443-2067&from_ui=yes",
+  scad: "https://www.scadindependent.org",
+  scimago: "https://www.scimagojr.com/journalsearch.php?q=21101176849&tip=sid&exact=no",
+  statcounter: "https://statcounter.com/p13366223/summary/?guest=1",
+  flagCounter: "https://info.flagcounter.com/m80M",
+  instagram: "https://www.instagram.com/scadindependent",
+  ccBySa: "https://creativecommons.org/licenses/by-sa/4.0/",
+} as const;
+
+export const FLAG_COUNTER_ROWS: ReadonlyArray<
+  ReadonlyArray<{ code: string; name: string; count: string }>
+> = [
+  [
+    { code: "ID", name: "Indonesia", count: "7,142" },
+    { code: "FR", name: "France", count: "123" },
+    { code: "JP", name: "Japan", count: "69" },
+  ],
+  [
+    { code: "US", name: "United States", count: "1,155" },
+    { code: "CN", name: "China", count: "112" },
+    { code: "TR", name: "Turkey", count: "60" },
+  ],
+  [
+    { code: "MY", name: "Malaysia", count: "400" },
+    { code: "SG", name: "Singapore", count: "104" },
+    { code: "NL", name: "Netherlands", count: "51" },
+  ],
+  [
+    { code: "IN", name: "India", count: "354" },
+    { code: "GB", name: "United Kingdom", count: "99" },
+    { code: "PL", name: "Poland", count: "50" },
+  ],
+  [
+    { code: "PH", name: "Philippines", count: "346" },
+    { code: "DE", name: "Germany", count: "95" },
+    { code: "TH", name: "Thailand", count: "46" },
+  ],
+];
+
 export const JOURNAL_META = {
   title: "Jurnal Ilmiah Peuradeun",
   subtitle: "The Indonesian Journal of the Social Sciences",

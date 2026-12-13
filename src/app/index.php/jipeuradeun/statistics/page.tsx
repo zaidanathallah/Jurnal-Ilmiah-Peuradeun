@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { BarChart3, BookOpen, Eye, Download, Users, Globe } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { BASE_PATH } from "@/lib/ojs-constants";
+import { BASE_PATH, EXTERNAL_LINKS } from "@/lib/ojs-constants";
 import { OjsShell } from "@/components/peuradeun/OjsShell";
 
 export const dynamic = "force-dynamic";
@@ -113,10 +113,30 @@ export default async function StatisticsPage() {
 
         {/* Visitor Analytics */}
         <section className="mb-6 rounded-xl border border-[#e4e2ec] bg-white p-5">
-          <h2 className="font-display text-base font-bold text-[#0f14b6] flex items-center gap-2 mb-3">
-            <Globe size={16} className="text-[#c9a227]" />
-            <span>Global Readership & Traffic</span>
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 className="font-display text-base font-bold text-[#0f14b6] flex items-center gap-2 m-0">
+              <Globe size={16} className="text-[#c9a227]" />
+              <span>Global Readership & Traffic</span>
+            </h2>
+            <div className="flex flex-wrap gap-2 font-display text-[11px] font-bold">
+              <a
+                href={EXTERNAL_LINKS.statcounter}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-full bg-[#0f14b6] text-white px-3 py-1 no-underline hover:bg-[#c9a227] hover:text-[#221864]"
+              >
+                Statcounter Live Stats &rarr;
+              </a>
+              <a
+                href={EXTERNAL_LINKS.flagCounter}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-full border border-[#0f14b6] text-[#0f14b6] px-3 py-1 no-underline hover:bg-[#eceefc]"
+              >
+                Flag Counter Report &rarr;
+              </a>
+            </div>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 font-display text-sm">
             <div className="rounded-lg bg-[#f7f7fd] p-3">
               <div className="text-[10.5px] uppercase font-bold text-[#5d5f73]">Total Pageviews</div>
