@@ -34,8 +34,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 # Runtime storage / temp uploads / test artifacts
-storage/runtime/
-storage/tmp/
+storage/
 playwright-report/
 test-results/
 

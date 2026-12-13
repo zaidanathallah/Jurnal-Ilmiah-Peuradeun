@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String
+  fullName     String
+  affiliation  String?
+  country      String?
+  orcid        String?
+  bio          String?
+  role         String   @default("AUTHOR")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submittedArticles Article[]          @relation("SubmittedArticles")
+  reviewAssignments ReviewAssignment[] @relation("ReviewerAssignments")
+  editorialLogs     EditorialLog[]
+}
+
+model JournalConfig {
+  id              Int      @id @default(1)
+  title           String
+  subtitle        String
+  acronym         String   @default("JIP")
+  issnPrint       String
+  issnOnline      String
+  doiPrefix       String
+  editorInChief   String
+  managingEditor  String
+  publisher       String
+  country         String
+  frequency       String
+  description     String
+  accreditation   String
+  licenseUrl      String
+  licenseName     String
+  submissionsOpen Boolean  @default(true)
+  updatedAt       DateTime @updatedAt
+}
+
+model Issue {
+  id          Int       @id @default(autoincrement())
+  volume      Int
+  number      Int
+  year        Int
+  title       String
+  description String?
+  coverImage  String    @default("/images/peuradeun/journal-cover.jpg")
+  publishedAt DateTime?
+  isPublished Boolean   @default(false)
+  isCurrent   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  articles Article[]
+}
+
+model Article {
+  id                Int       @id @default(autoincrement())
+  issueId           Int?
+  submitterId       String?
+  section           String    @default("Articles")
+  title             String
+  subtitle          String?
+  abstract          String
+  keywords          String
+  doi               String?
+  pages             String?
+  receivedAt        DateTime?
+  acceptedAt        DateTime?
+  publishedAt       DateTime?
+  status            String    @default("DRAFT")
+  submissionStep    Int       @default(1)
+  checklistAccepted Boolean   @default(false)
+  copyrightAccepted Boolean   @default(false)
+  commentsToEditor  String?
+  manuscriptPath    String?
+  manuscriptName    String?
+  fullTextIndex     String?
+  abstractViews     Int       @default(0)
+  pdfDownloads      Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  issue       Issue?              @relation(fields: [issueId], references: [id], onDelete: SetNull)
+  submitter   User?               @relation("SubmittedArticles", fields: [submitterId], references: [id], onDelete: SetNull)
+  authors     ArticleAuthor[]
+  references  CitationReference[]
+  galleys     ArticleGalley[]
+  reviews     ReviewAssignment[]
+  logs        EditorialLog[]
+
+  @@index([status])
+  @@index([issueId])
+}
+
+model ArticleAuthor {
+  id              Int     @id @default(autoincrement())
+  articleId       Int
+  order           Int     @default(1)
+  fullName        String
+  email           String?
+  affiliation     String?
+  country         String?
+  orcid           String?
+  isCorresponding Boolean @default(false)
+  userGroup       String  @default("Author")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+}
+
+model CitationReference {
+  id        Int     @id @default(autoincrement())
+  articleId Int
+  order     Int
+  rawText   String
+  doiUrl    String?
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+}
+
+model ArticleGalley {
+  id        Int      @id @default(autoincrement())
+  articleId Int
+  label     String
+  type      String
+  filePath  String?
+  fileName  String?
+  fileSize  Int      @default(0)
+  pageCount Int      @default(0)
+  isStamped Boolean  @default(false)
+  downloads Int      @default(0)
+  createdAt DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+}
+
+model ReviewAssignment {
+  id               Int       @id @default(autoincrement())
+  articleId        Int
+  reviewerId       String
+  assignedById     String?
+  round            Int       @default(1)
+  status           String    @default("PENDING")
+  recommendation   String?
+  commentsToAuthor String?
+  commentsToEditor String?
+  dueDate          DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+
+  article  Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  reviewer User    @relation("ReviewerAssignments", fields: [reviewerId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+  @@index([reviewerId])
+}
+
+model EditorialLog {
+  id        Int      @id @default(autoincrement())
+  articleId Int
+  actorId   String?
+  actorName String?
+  stage     String
+  action    String
+  notes     String?
+  createdAt DateTime @default(now())
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  actor   User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([articleId])
+}
+
+model StaticPage {
+  id          Int      @id @default(autoincrement())
+  slug        String   @unique
+  title       String
+  category    String
+  contentHtml String
+  updatedAt   DateTime @updatedAt
+}
+
+model VisitorStat {
+  id             Int      @id @default(1)
+  totalPageviews Int      @default(1482910)
+  uniqueVisitors Int      @default(412890)
+  todayPageviews Int      @default(1842)
+  monthPageviews Int      @default(46210)
+  countriesJson  String
+  updatedAt      DateTime @updatedAt
+}
+
+model ReviewerApplication {
+  id          Int      @id @default(autoincrement())
+  fullName    String
+  email       String
+  affiliation String
+  country     String
+  orcid       String?
+  expertise   String
+  bio         String?
+  status      String   @default("PENDING")
+  createdAt   DateTime @default(now())
+}

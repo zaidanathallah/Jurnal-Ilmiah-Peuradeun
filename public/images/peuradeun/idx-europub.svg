@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 60" role="img" aria-label="EUROPUB">
+  <rect width="220" height="60" rx="8" fill="#ffffff"/>
+  <circle cx="34" cy="30" r="16" fill="#0f14b6"/>
+  <path d="M24 30h20M34 20v20" stroke="#c9a227" stroke-width="2.2"/>
+  <circle cx="34" cy="30" r="9" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+  <text x="62" y="36" font-family="Montserrat, Arial, sans-serif" font-size="22" font-weight="800" fill="#0f14b6" letter-spacing="0.5">EUROPUB</text>
+</svg>
