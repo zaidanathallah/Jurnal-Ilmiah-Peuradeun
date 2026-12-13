@@ -1,16 +1,45 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { SESSION_COOKIE_NAME, signSessionToken, verifyPassword } from "@/lib/auth";
+import {
+  SESSION_COOKIE_NAME,
+  getSessionCookieOptions,
+  signSessionToken,
+  verifyPassword,
+} from "@/lib/auth";
+import {
+  enforceRateLimit,
+  getClientIp,
+  logSecurityEvent,
+  safeApiError,
+  verifyCsrfOrigin,
+} from "@/lib/security";
+import { loginSchema } from "@/lib/validators";
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const identifier = String(body.email || body.username || "").trim().toLowerCase();
-    const password = String(body.password || "");
+    const csrfBlocked = verifyCsrfOrigin(req);
+    if (csrfBlocked) return csrfBlocked;
 
-    if (!identifier || !password) {
-      return NextResponse.json({ error: "Email/username and password are required." }, { status: 400 });
+    const rateBlocked = enforceRateLimit(req, "auth:login", 8, 60_000);
+    if (rateBlocked) return rateBlocked;
+
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
     }
+
+    const parsed = loginSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Email/username and password are required." },
+        { status: 400 }
+      );
+    }
+
+    const identifier = (parsed.data.email || parsed.data.username || "").toLowerCase();
+    const password = parsed.data.password;
 
     const user = await prisma.user.findFirst({
       where: {
@@ -19,8 +48,19 @@ export async function POST(req: NextRequest) {
     });
 
     if (!user || !user.isActive || !verifyPassword(password, user.passwordHash)) {
+      logSecurityEvent("LOGIN_FAILED", {
+        ip: getClientIp(req),
+        identifier,
+        reason: !user ? "unknown_user" : !user.isActive ? "inactive_account" : "bad_password",
+      });
       return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
     }
+
+    logSecurityEvent("LOGIN_SUCCESS", {
+      ip: getClientIp(req),
+      userId: user.id,
+      role: user.role,
+    });
 
     const token = await signSessionToken({
       userId: user.id,
@@ -41,17 +81,10 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-      secure: process.env.NODE_ENV === "production",
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(req));
 
     return res;
   } catch (err) {
-    console.error("[auth/login]", err);
-    return NextResponse.json({ error: "Authentication failed." }, { status: 500 });
+    return safeApiError("auth/login", err, "Authentication failed.", 500);
   }
 }

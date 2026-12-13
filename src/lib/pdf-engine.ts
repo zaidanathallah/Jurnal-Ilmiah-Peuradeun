@@ -84,7 +84,12 @@ export async function inspectPdfBuffer(buffer: Buffer | Uint8Array): Promise<Pdf
       pagesText.push(lines.join("\n"));
     }
     fullText = pagesText.join("\n\n--- PAGE BREAK ---\n\n");
-    await doc.destroy();
+    const maybeDoc = doc as unknown as { destroy?: () => Promise<void> };
+    if (typeof maybeDoc.destroy === "function") {
+      await maybeDoc.destroy();
+    } else if (typeof loadingTask.destroy === "function") {
+      await loadingTask.destroy();
+    }
   } catch (err) {
     console.warn("[pdf-engine] pdfjs text extraction fallback:", err);
   }
@@ -152,11 +157,12 @@ export async function stampGalleyMetadata(
 
     try {
       const pdfjsLib = await getPdfJs();
-      const doc = await pdfjsLib.getDocument({
+      const scanTask = pdfjsLib.getDocument({
         data: new Uint8Array(bytes),
         disableFontFace: true,
         verbosity: 0,
-      }).promise;
+      });
+      const doc = await scanTask.promise;
 
       type PdfTextItem = { str: string; transform: number[]; width: number; height: number };
 
@@ -273,7 +279,12 @@ export async function stampGalleyMetadata(
           }
         }
       }
-      await doc.destroy();
+      const maybeDoc = doc as unknown as { destroy?: () => Promise<void> };
+      if (typeof maybeDoc.destroy === "function") {
+        await maybeDoc.destroy();
+      } else if (typeof scanTask.destroy === "function") {
+        await scanTask.destroy();
+      }
     } catch (err) {
       console.warn("[pdf-engine] template coordinate scan fallback:", err);
     }

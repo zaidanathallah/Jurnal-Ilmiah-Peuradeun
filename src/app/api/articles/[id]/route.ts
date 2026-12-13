@@ -5,6 +5,14 @@ import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { inspectPdfBuffer } from "@/lib/pdf-engine";
 import { saveStorageFile } from "@/lib/storage";
 import { BASE_PATH } from "@/lib/ojs-constants";
+import {
+  getClientIp,
+  logSecurityEvent,
+  safeApiError,
+  validateUploadedDocument,
+  verifyCsrfOrigin,
+} from "@/lib/security";
+import { updateArticleSchema } from "@/lib/validators";
 
 export async function GET(
   req: NextRequest,
@@ -13,7 +21,7 @@ export async function GET(
   try {
     const { id } = await context.params;
     const articleId = Number(id);
-    if (Number.isNaN(articleId)) {
+    if (!Number.isInteger(articleId) || articleId <= 0) {
       return NextResponse.json({ error: "Invalid article ID." }, { status: 400 });
     }
 
@@ -27,11 +35,13 @@ export async function GET(
         authors: { orderBy: { order: "asc" } },
         references: { orderBy: { order: "asc" } },
         galleys: true,
-        reviews: {
-          include: { reviewer: { select: { id: true, fullName: true, email: true } } },
-          orderBy: { createdAt: "desc" },
-        },
-        logs: { orderBy: { createdAt: "desc" } },
+        reviews: editorial
+          ? {
+              include: { reviewer: { select: { id: true, fullName: true, email: true } } },
+              orderBy: { createdAt: "desc" },
+            }
+          : false,
+        logs: editorial ? { orderBy: { createdAt: "desc" } } : false,
       },
     });
 
@@ -39,11 +49,18 @@ export async function GET(
       return NextResponse.json({ error: "Article not found." }, { status: 404 });
     }
 
-    const isOwner = session && article.submitterId === session.userId;
-    const isAssignedReviewer =
-      session && article.reviews.some((r) => r.reviewerId === session.userId);
+    const isOwner = Boolean(session && article.submitterId === session.userId);
+    let isAssignedReviewer = false;
+    if (session && !editorial && !isOwner) {
+      const revCheck = await prisma.reviewAssignment.findFirst({
+        where: { articleId, reviewerId: session.userId },
+        select: { id: true },
+      });
+      isAssignedReviewer = Boolean(revCheck);
+    }
+
     if (article.status !== "PUBLISHED" && !editorial && !isOwner && !isAssignedReviewer) {
-      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+      return NextResponse.json({ error: session ? "Forbidden." : "Authentication required." }, { status: session ? 403 : 401 });
     }
 
     if (req.nextUrl.searchParams.get("trackView") === "1" && article.status === "PUBLISHED") {
@@ -53,10 +70,20 @@ export async function GET(
       });
     }
 
+    if (!editorial && !isOwner) {
+      return NextResponse.json({
+        article: {
+          ...article,
+          commentsToEditor: null,
+          manuscriptPath: null,
+          galleys: article.galleys.map((g) => ({ ...g, filePath: null })),
+        },
+      });
+    }
+
     return NextResponse.json({ article });
   } catch (err) {
-    console.error("[api/articles/[id] GET]", err);
-    return NextResponse.json({ error: "Failed to load article." }, { status: 500 });
+    return safeApiError("api/articles/[id] GET", err, "Failed to load article.", 500);
   }
 }
 
@@ -65,6 +92,9 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfBlocked = verifyCsrfOrigin(req);
+    if (csrfBlocked) return csrfBlocked;
+
     const session = await getCurrentSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
@@ -72,6 +102,10 @@ export async function PATCH(
 
     const { id } = await context.params;
     const articleId = Number(id);
+    if (!Number.isInteger(articleId) || articleId <= 0) {
+      return NextResponse.json({ error: "Invalid article ID." }, { status: 400 });
+    }
+
     const existing = await prisma.article.findUnique({ where: { id: articleId } });
     if (!existing) {
       return NextResponse.json({ error: "Article not found." }, { status: 404 });
@@ -80,78 +114,137 @@ export async function PATCH(
     const editorial = isEditorialRole(session.role);
     const isOwner = existing.submitterId === session.userId;
     if (!editorial && !isOwner) {
+      logSecurityEvent("FORBIDDEN_ACCESS", {
+        ip: getClientIp(req),
+        userId: session.userId,
+        path: req.nextUrl.pathname,
+      });
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
 
+    const cl = Number(req.headers.get("content-length") || "0");
+    if (cl > 16 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: "Upload exceeds maximum allowed size (15 MB)." },
+        { status: 413 }
+      );
+    }
+
     const contentType = req.headers.get("content-type") || "";
-    let body: Record<string, unknown> = {};
+    let rawBody: Record<string, unknown> = {};
+    let uploadedFile: File | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      let formData: FormData;
+      try {
+        formData = await req.formData();
+      } catch {
+        return NextResponse.json({ error: "Invalid or oversized multipart upload." }, { status: 400 });
+      }
+      const rawJson = formData.get("payload");
+      if (typeof rawJson === "string") {
+        try {
+          rawBody = JSON.parse(rawJson);
+        } catch {
+          return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+        }
+      } else {
+        for (const [k, v] of formData.entries()) {
+          if (typeof v === "string") rawBody[k] = v;
+        }
+      }
+      const file = formData.get("file");
+      if (file instanceof File && file.size > 0) {
+        uploadedFile = file;
+      }
+    } else {
+      try {
+        rawBody = await req.json();
+      } catch {
+        return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+      }
+    }
+
+    const parsed = updateArticleSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid submission update data." },
+        { status: 400 }
+      );
+    }
+
+    const d = parsed.data;
+    if (d.fileKind === "GALLEY" && !editorial) {
+      return NextResponse.json({ error: "Editorial role required for galley upload." }, { status: 403 });
+    }
+
     let uploadedGalleyPath: string | null = null;
     let uploadedGalleyName: string | null = null;
     let uploadedGalleySize = 0;
     let uploadedPageCount = 0;
     let extractedFullText: string | null = null;
 
-    if (contentType.includes("multipart/form-data")) {
-      const formData = await req.formData();
-      const rawJson = formData.get("payload");
-      if (typeof rawJson === "string") {
-        body = JSON.parse(rawJson);
-      } else {
-        for (const [k, v] of formData.entries()) {
-          if (typeof v === "string") body[k] = v;
-        }
+    if (uploadedFile) {
+      const isGalley = d.fileKind === "GALLEY";
+      const validated = await validateUploadedDocument(uploadedFile, {
+        allowedKinds: isGalley ? ["PDF"] : ["PDF", "DOCX"],
+      });
+      if (!validated.ok) {
+        logSecurityEvent("INVALID_UPLOAD", {
+          ip: getClientIp(req),
+          userId: session.userId,
+          fileName: uploadedFile.name,
+          reason: validated.error,
+        });
+        return NextResponse.json({ error: validated.error }, { status: validated.status });
       }
-      const file = formData.get("file");
-      if (file instanceof File && file.size > 0) {
-        const buf = Buffer.from(await file.arrayBuffer());
-        const targetSubdir = body.fileKind === "GALLEY" ? "galleys" : "manuscripts";
-        const fileName = `article-${articleId}-${Date.now()}-${file.name}`;
-        uploadedGalleyPath = saveStorageFile(targetSubdir, fileName, buf);
-        uploadedGalleyName = file.name;
-        uploadedGalleySize = buf.length;
-        if (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf") {
-          try {
-            const inspected = await inspectPdfBuffer(buf);
-            uploadedPageCount = inspected.pageCount;
-            extractedFullText = inspected.fullText.slice(0, 120000);
-          } catch {
-            // ignore extraction fallback
+
+      const targetSubdir = isGalley ? "galleys" : "manuscripts";
+      const fileName = `article-${articleId}-${Date.now()}-${validated.safeFileName}`;
+      uploadedGalleyPath = saveStorageFile(targetSubdir, fileName, validated.buffer);
+      uploadedGalleyName = validated.safeFileName;
+      uploadedGalleySize = validated.buffer.length;
+
+      if (validated.kind === "PDF") {
+        try {
+          const inspected = await inspectPdfBuffer(validated.buffer);
+          uploadedPageCount = inspected.pageCount;
+          extractedFullText = inspected.fullText.slice(0, 120000);
+        } catch {
+          if (isGalley) {
+            return NextResponse.json({ error: "Corrupted or unreadable PDF galley." }, { status: 400 });
           }
         }
       }
-    } else {
-      body = await req.json();
     }
 
     const updateData: Record<string, unknown> = {};
-    if (body.title !== undefined) updateData.title = String(body.title).trim();
-    if (body.subtitle !== undefined) updateData.subtitle = body.subtitle ? String(body.subtitle).trim() : null;
-    if (body.abstract !== undefined) updateData.abstract = String(body.abstract).trim();
-    if (body.section !== undefined) updateData.section = String(body.section).trim();
-    if (body.keywords !== undefined) {
-      updateData.keywords = Array.isArray(body.keywords)
-        ? JSON.stringify(body.keywords)
-        : String(body.keywords);
+    if (d.title !== undefined) updateData.title = d.title;
+    if (d.subtitle !== undefined) updateData.subtitle = d.subtitle || null;
+    if (d.abstract !== undefined) updateData.abstract = d.abstract;
+    if (d.section !== undefined) updateData.section = d.section;
+    if (d.keywords !== undefined) {
+      updateData.keywords = Array.isArray(d.keywords) ? JSON.stringify(d.keywords) : d.keywords;
     }
-    if (body.submissionStep !== undefined) updateData.submissionStep = Number(body.submissionStep);
-    if (body.checklistAccepted !== undefined) updateData.checklistAccepted = Boolean(body.checklistAccepted);
-    if (body.copyrightAccepted !== undefined) updateData.copyrightAccepted = Boolean(body.copyrightAccepted);
-    if (body.commentsToEditor !== undefined) updateData.commentsToEditor = String(body.commentsToEditor);
+    if (d.submissionStep !== undefined) updateData.submissionStep = d.submissionStep;
+    if (d.checklistAccepted !== undefined) updateData.checklistAccepted = d.checklistAccepted;
+    if (d.copyrightAccepted !== undefined) updateData.copyrightAccepted = d.copyrightAccepted;
+    if (d.commentsToEditor !== undefined) updateData.commentsToEditor = d.commentsToEditor;
 
     if (editorial) {
-      if (body.status !== undefined) updateData.status = String(body.status);
-      if (body.doi !== undefined) updateData.doi = body.doi ? String(body.doi).trim() : null;
-      if (body.pages !== undefined) updateData.pages = body.pages ? String(body.pages).trim() : null;
-      if (body.issueId !== undefined) updateData.issueId = body.issueId ? Number(body.issueId) : null;
-      if (body.status === "COPYEDITING" && !existing.acceptedAt) {
+      if (d.status !== undefined) updateData.status = d.status;
+      if (d.doi !== undefined) updateData.doi = d.doi || null;
+      if (d.pages !== undefined) updateData.pages = d.pages || null;
+      if (d.issueId !== undefined) updateData.issueId = d.issueId || null;
+      if (d.status === "COPYEDITING" && !existing.acceptedAt) {
         updateData.acceptedAt = new Date();
       }
-    } else if (body.status === "SUBMITTED") {
+    } else if (d.status === "SUBMITTED") {
       updateData.status = "SUBMITTED";
       updateData.receivedAt = existing.receivedAt || new Date();
     }
 
-    if (uploadedGalleyPath && body.fileKind !== "GALLEY") {
+    if (uploadedGalleyPath && d.fileKind !== "GALLEY") {
       updateData.manuscriptPath = uploadedGalleyPath;
       updateData.manuscriptName = uploadedGalleyName;
     }
@@ -159,30 +252,31 @@ export async function PATCH(
       updateData.fullTextIndex = extractedFullText;
     }
 
-    if (Array.isArray(body.authors)) {
+    if (Array.isArray(d.authors)) {
       await prisma.articleAuthor.deleteMany({ where: { articleId } });
       await prisma.articleAuthor.createMany({
-        data: body.authors.map((a: Record<string, unknown>, idx: number) => ({
+        data: d.authors.map((a, idx) => ({
           articleId,
           order: idx + 1,
-          fullName: String(a.fullName || "").trim(),
-          email: a.email ? String(a.email).trim() : null,
-          affiliation: a.affiliation ? String(a.affiliation).trim() : null,
-          country: a.country ? String(a.country).trim() : "Indonesia",
-          orcid: a.orcid ? String(a.orcid).trim() : null,
+          fullName: a.fullName,
+          email: a.email || null,
+          affiliation: a.affiliation || null,
+          country: a.country || "Indonesia",
+          orcid: a.orcid || null,
           isCorresponding: Boolean(a.isCorresponding ?? idx === 0),
           userGroup: "Author",
         })),
       });
     }
 
-    if (typeof body.referencesText === "string" || Array.isArray(body.references)) {
-      const rawRefs: string[] = Array.isArray(body.references)
-        ? body.references.map(String)
-        : String(body.referencesText)
+    if (d.referencesText !== undefined || Array.isArray(d.references)) {
+      const rawRefs: string[] = Array.isArray(d.references)
+        ? d.references
+        : String(d.referencesText || "")
             .split(/\r?\n/)
             .map((l) => l.trim())
-            .filter(Boolean);
+            .filter(Boolean)
+            .slice(0, 500);
       await prisma.citationReference.deleteMany({ where: { articleId } });
       if (rawRefs.length > 0) {
         await prisma.citationReference.createMany({
@@ -199,7 +293,7 @@ export async function PATCH(
       }
     }
 
-    if (uploadedGalleyPath && body.fileKind === "GALLEY" && editorial) {
+    if (uploadedGalleyPath && d.fileKind === "GALLEY" && editorial) {
       const existingPdfGalley = await prisma.articleGalley.findFirst({
         where: { articleId, type: "PDF" },
       });
@@ -245,8 +339,8 @@ export async function PATCH(
         actorId: session.userId,
         actorName: session.fullName,
         stage: updated.status,
-        action: String(body.logAction || `Updated submission (${updated.status})`),
-        notes: body.logNotes ? String(body.logNotes) : undefined,
+        action: d.logAction || `Updated submission (${updated.status})`,
+        notes: d.logNotes || undefined,
       },
     });
 
@@ -258,26 +352,48 @@ export async function PATCH(
 
     return NextResponse.json({ article: updated });
   } catch (err) {
-    console.error("[api/articles/[id] PATCH]", err);
-    return NextResponse.json({ error: "Failed to update submission." }, { status: 500 });
+    return safeApiError("api/articles/[id] PATCH", err, "Failed to update submission.", 500);
   }
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfBlocked = verifyCsrfOrigin(req);
+    if (csrfBlocked) return csrfBlocked;
+
     const session = await getCurrentSession();
-    if (!session || !isEditorialRole(session.role)) {
+    if (!session) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    if (!isEditorialRole(session.role)) {
+      logSecurityEvent("FORBIDDEN_ACCESS", {
+        ip: getClientIp(req),
+        userId: session.userId,
+        role: session.role,
+        path: req.nextUrl.pathname,
+      });
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
+
     const { id } = await context.params;
-    await prisma.article.delete({ where: { id: Number(id) } });
+    const articleId = Number(id);
+    if (!Number.isInteger(articleId) || articleId <= 0) {
+      return NextResponse.json({ error: "Invalid article ID." }, { status: 400 });
+    }
+
+    await prisma.article.delete({ where: { id: articleId } });
+    logSecurityEvent("ADMIN_ARTICLE_DELETED", {
+      ip: getClientIp(req),
+      actorId: session.userId,
+      articleId,
+    });
+
     revalidatePath(BASE_PATH);
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("[api/articles/[id] DELETE]", err);
-    return NextResponse.json({ error: "Failed to delete article." }, { status: 500 });
+    return safeApiError("api/articles/[id] DELETE", err, "Failed to delete article.", 500);
   }
 }

@@ -1,28 +1,26 @@
 import crypto from "node:crypto";
+import type { NextRequest } from "next/server";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
+import {
+  SESSION_COOKIE_NAME,
+  isEditorialRole,
+  isManagerRole,
+  isReviewerOrEditor,
+  type SessionPayload,
+  type UserRole,
+} from "./session-edge";
 
-export const SESSION_COOKIE_NAME = "jip_session";
-
-export type UserRole =
-  | "ADMIN"
-  | "JOURNAL_MANAGER"
-  | "EDITOR_IN_CHIEF"
-  | "MANAGING_EDITOR"
-  | "SECTION_EDITOR"
-  | "REVIEWER"
-  | "AUTHOR"
-  | "READER";
-
-export interface SessionPayload {
-  userId: string;
-  email: string;
-  username: string;
-  fullName: string;
-  role: UserRole;
-}
+export {
+  SESSION_COOKIE_NAME,
+  isEditorialRole,
+  isManagerRole,
+  isReviewerOrEditor,
+  type SessionPayload,
+  type UserRole,
+};
 
 const globalForAuth = globalThis as unknown as { __jipEphemeralKey?: string };
 
@@ -40,8 +38,21 @@ function getAuthSecret(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
+export function getSessionCookieOptions(req?: NextRequest, clear = false) {
+  const isHttps =
+    req?.nextUrl.protocol === "https:" ||
+    req?.headers.get("x-forwarded-proto") === "https";
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: clear ? 0 : 60 * 60 * 24 * 7,
+    secure: Boolean(isHttps || process.env.NODE_ENV === "production"),
+  };
+}
+
 export function hashPassword(password: string): string {
-  return bcrypt.hashSync(password, 10);
+  return bcrypt.hashSync(password, 12);
 }
 
 export function verifyPassword(password: string, hash: string): boolean {
@@ -58,7 +69,7 @@ export async function signSessionToken(payload: SessionPayload): Promise<string>
 
 export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, getAuthSecret());
+    const { payload } = await jwtVerify(token, getAuthSecret(), { algorithms: ["HS256"] });
     if (!payload.userId || !payload.email || !payload.role) return null;
     return {
       userId: String(payload.userId),
@@ -94,22 +105,4 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
   } catch {
     return null;
   }
-}
-
-export function isEditorialRole(role?: string | null): boolean {
-  return [
-    "ADMIN",
-    "JOURNAL_MANAGER",
-    "EDITOR_IN_CHIEF",
-    "MANAGING_EDITOR",
-    "SECTION_EDITOR",
-  ].includes(role || "");
-}
-
-export function isManagerRole(role?: string | null): boolean {
-  return ["ADMIN", "JOURNAL_MANAGER", "EDITOR_IN_CHIEF", "MANAGING_EDITOR"].includes(role || "");
-}
-
-export function isReviewerOrEditor(role?: string | null): boolean {
-  return isEditorialRole(role) || role === "REVIEWER";
 }

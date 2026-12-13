@@ -124,11 +124,11 @@ export default function RegisterPage() {
                 />
               </div>
               <div>
-                <label className="block font-bold text-[#1d1d2b] mb-1">Password (min 6 chars) *</label>
+                <label className="block font-bold text-[#1d1d2b] mb-1">Password (min 8 chars) *</label>
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-xl border border-[#dcdde6] px-3 py-2 text-sm font-sans"

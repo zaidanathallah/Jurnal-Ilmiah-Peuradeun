@@ -3,17 +3,26 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { inspectPdfBuffer } from "@/lib/pdf-engine";
 import { saveStorageFile } from "@/lib/storage";
+import {
+  getClientIp,
+  logSecurityEvent,
+  parseSafeDate,
+  safeApiError,
+  validateUploadedDocument,
+  verifyCsrfOrigin,
+} from "@/lib/security";
+import { createArticleSchema } from "@/lib/validators";
 
 export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
-    const q = (sp.get("q") || "").trim();
-    const author = (sp.get("author") || "").trim();
+    const q = (sp.get("q") || "").trim().slice(0, 200);
+    const author = (sp.get("author") || "").trim().slice(0, 150);
     const status = (sp.get("status") || "").trim();
     const issueId = sp.get("issueId") ? Number(sp.get("issueId")) : undefined;
     const mine = sp.get("mine") === "1";
-    const dateFrom = sp.get("dateFrom");
-    const dateTo = sp.get("dateTo");
+    const dateFrom = parseSafeDate(sp.get("dateFrom"));
+    const dateTo = parseSafeDate(sp.get("dateTo"));
 
     const session = await getCurrentSession();
     const editorial = isEditorialRole(session?.role);
@@ -28,14 +37,14 @@ export async function GET(req: NextRequest) {
       where.status = "PUBLISHED";
     }
 
-    if (issueId && !Number.isNaN(issueId)) {
+    if (issueId !== undefined && Number.isInteger(issueId) && issueId > 0) {
       where.issueId = issueId;
     }
 
     if (dateFrom || dateTo) {
       const dateCond: Record<string, Date> = {};
-      if (dateFrom) dateCond.gte = new Date(dateFrom);
-      if (dateTo) dateCond.lte = new Date(dateTo);
+      if (dateFrom) dateCond.gte = dateFrom;
+      if (dateTo) dateCond.lte = dateTo;
       where.publishedAt = dateCond;
     }
 
@@ -78,45 +87,97 @@ export async function GET(req: NextRequest) {
       orderBy: [{ publishedAt: "desc" }, { updatedAt: "desc" }],
     });
 
-    return NextResponse.json({ articles });
+    const sanitized = articles.map((a) => {
+      if (editorial || (session && a.submitterId === session.userId)) return a;
+      return {
+        ...a,
+        commentsToEditor: null,
+        manuscriptPath: null,
+        galleys: a.galleys.map((g) => ({
+          ...g,
+          filePath: null,
+        })),
+      };
+    });
+
+    return NextResponse.json({ articles: sanitized });
   } catch (err) {
-    console.error("[api/articles GET]", err);
-    return NextResponse.json({ error: "Failed to fetch articles." }, { status: 500 });
+    return safeApiError("api/articles GET", err, "Failed to fetch articles.", 500);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const csrfBlocked = verifyCsrfOrigin(req);
+    if (csrfBlocked) return csrfBlocked;
+
     const session = await getCurrentSession();
     if (!session) {
+      logSecurityEvent("UNAUTHORIZED_ACCESS", {
+        ip: getClientIp(req),
+        path: req.nextUrl.pathname,
+      });
       return NextResponse.json({ error: "Authentication required to submit." }, { status: 401 });
     }
 
+    const cl = Number(req.headers.get("content-length") || "0");
+    if (cl > 16 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: "Upload exceeds maximum allowed size (15 MB)." },
+        { status: 413 }
+      );
+    }
+
     const contentType = req.headers.get("content-type") || "";
-    let payload: Record<string, unknown> = {};
+    let rawPayload: Record<string, unknown> = {};
     let manuscriptPath: string | null = null;
     let manuscriptName: string | null = null;
     let fullTextIndex: string | null = null;
 
     if (contentType.includes("multipart/form-data")) {
-      const formData = await req.formData();
+      let formData: FormData;
+      try {
+        formData = await req.formData();
+      } catch {
+        return NextResponse.json({ error: "Invalid or oversized multipart upload." }, { status: 400 });
+      }
       const rawJson = formData.get("payload");
       if (typeof rawJson === "string") {
-        payload = JSON.parse(rawJson);
+        try {
+          rawPayload = JSON.parse(rawJson);
+        } catch {
+          return NextResponse.json({ error: "Malformed submission JSON payload." }, { status: 400 });
+        }
       } else {
         for (const [k, v] of formData.entries()) {
-          if (typeof v === "string") payload[k] = v;
+          if (typeof v === "string") rawPayload[k] = v;
         }
       }
       const file = formData.get("file");
       if (file instanceof File && file.size > 0) {
-        const buf = Buffer.from(await file.arrayBuffer());
-        manuscriptName = file.name;
+        const validated = await validateUploadedDocument(file, {
+          allowedKinds: ["PDF", "DOCX"],
+        });
+        if (!validated.ok) {
+          logSecurityEvent("INVALID_UPLOAD", {
+            ip: getClientIp(req),
+            userId: session.userId,
+            fileName: file.name,
+            reason: validated.error,
+          });
+          return NextResponse.json({ error: validated.error }, { status: validated.status });
+        }
+
+        manuscriptName = validated.safeFileName;
         const stamp = Date.now();
-        manuscriptPath = saveStorageFile("manuscripts", `${stamp}-${file.name}`, buf);
-        if (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf") {
+        manuscriptPath = saveStorageFile(
+          "manuscripts",
+          `${stamp}-${validated.safeFileName}`,
+          validated.buffer
+        );
+        if (validated.kind === "PDF") {
           try {
-            const inspected = await inspectPdfBuffer(buf);
+            const inspected = await inspectPdfBuffer(validated.buffer);
             fullTextIndex = inspected.fullText.slice(0, 120000);
           } catch {
             // Non-fatal if draft PDF has unusual stream
@@ -124,33 +185,35 @@ export async function POST(req: NextRequest) {
         }
       }
     } else {
-      payload = await req.json();
+      try {
+        rawPayload = await req.json();
+      } catch {
+        return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+      }
     }
 
-    const title = String(payload.title || "Untitled Submission").trim();
-    const subtitle = payload.subtitle ? String(payload.subtitle).trim() : null;
-    const abstract = String(payload.abstract || "").trim();
-    const section = String(payload.section || "Articles").trim();
-    const keywords = Array.isArray(payload.keywords)
-      ? JSON.stringify(payload.keywords)
-      : String(payload.keywords || "");
-    const status =
-      payload.submitNow === true || payload.status === "SUBMITTED" ? "SUBMITTED" : "DRAFT";
-    const submissionStep = Number(payload.submissionStep || (status === "SUBMITTED" ? 5 : 1));
-    const checklistAccepted = Boolean(payload.checklistAccepted);
-    const copyrightAccepted = Boolean(payload.copyrightAccepted);
-    const commentsToEditor = payload.commentsToEditor ? String(payload.commentsToEditor) : null;
+    const parsed = createArticleSchema.safeParse(rawPayload);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid article submission data." },
+        { status: 400 }
+      );
+    }
 
-    const rawAuthors = Array.isArray(payload.authors) ? payload.authors : [];
+    const d = parsed.data;
+    const keywords = Array.isArray(d.keywords) ? JSON.stringify(d.keywords) : d.keywords;
+    const status = d.submitNow === true || d.status === "SUBMITTED" ? "SUBMITTED" : "DRAFT";
+    const submissionStep = d.submissionStep || (status === "SUBMITTED" ? 5 : 1);
+
     const authors =
-      rawAuthors.length > 0
-        ? rawAuthors.map((a: Record<string, unknown>, idx: number) => ({
+      d.authors && d.authors.length > 0
+        ? d.authors.map((a, idx) => ({
             order: idx + 1,
-            fullName: String(a.fullName || session.fullName).trim(),
-            email: a.email ? String(a.email).trim() : null,
-            affiliation: a.affiliation ? String(a.affiliation).trim() : null,
-            country: a.country ? String(a.country).trim() : "Indonesia",
-            orcid: a.orcid ? String(a.orcid).trim() : null,
+            fullName: a.fullName,
+            email: a.email || null,
+            affiliation: a.affiliation || null,
+            country: a.country || "Indonesia",
+            orcid: a.orcid || null,
             isCorresponding: Boolean(a.isCorresponding ?? idx === 0),
             userGroup: "Author",
           }))
@@ -166,28 +229,29 @@ export async function POST(req: NextRequest) {
             },
           ];
 
-    const rawRefs: string[] = Array.isArray(payload.references)
-      ? payload.references.map(String)
-      : typeof payload.referencesText === "string"
-        ? payload.referencesText
+    const rawRefs: string[] = Array.isArray(d.references)
+      ? d.references
+      : typeof d.referencesText === "string"
+        ? d.referencesText
             .split(/\r?\n/)
             .map((l) => l.trim())
             .filter(Boolean)
+            .slice(0, 500)
         : [];
 
     const article = await prisma.article.create({
       data: {
         submitterId: session.userId,
-        section,
-        title,
-        subtitle,
-        abstract,
+        section: d.section,
+        title: d.title,
+        subtitle: d.subtitle || null,
+        abstract: d.abstract,
         keywords,
         status,
         submissionStep,
-        checklistAccepted,
-        copyrightAccepted,
-        commentsToEditor,
+        checklistAccepted: Boolean(d.checklistAccepted),
+        copyrightAccepted: Boolean(d.copyrightAccepted),
+        commentsToEditor: d.commentsToEditor || null,
         manuscriptPath,
         manuscriptName,
         fullTextIndex,
@@ -207,8 +271,8 @@ export async function POST(req: NextRequest) {
           create: {
             actorId: session.userId,
             actorName: session.fullName,
-            stage: status === "SUBMITTED" ? "SUBMISSION" : "DRAFT",
-            action: status === "SUBMITTED" ? "Submitted new manuscript" : "Saved submission draft",
+            stage: status,
+            action: status === "SUBMITTED" ? "Submitted manuscript" : "Saved submission draft",
             notes: manuscriptName ? `Uploaded manuscript: ${manuscriptName}` : undefined,
           },
         },
@@ -222,7 +286,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ article }, { status: 201 });
   } catch (err) {
-    console.error("[api/articles POST]", err);
-    return NextResponse.json({ error: "Failed to save submission." }, { status: 500 });
+    return safeApiError("api/articles POST", err, "Failed to save submission.", 500);
   }
 }

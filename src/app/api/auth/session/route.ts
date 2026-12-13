@@ -1,17 +1,21 @@
-import { NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, getCurrentSession } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  SESSION_COOKIE_NAME,
+  getCurrentSession,
+  getSessionCookieOptions,
+} from "@/lib/auth";
+import { verifyCsrfOrigin } from "@/lib/security";
 
 export async function GET() {
   const session = await getCurrentSession();
   return NextResponse.json({ user: session });
 }
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const csrfBlocked = verifyCsrfOrigin(req);
+  if (csrfBlocked) return csrfBlocked;
+
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(SESSION_COOKIE_NAME, "", {
-    httpOnly: true,
-    path: "/",
-    maxAge: 0,
-  });
+  res.cookies.set(SESSION_COOKIE_NAME, "", getSessionCookieOptions(req, true));
   return res;
 }

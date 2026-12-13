@@ -21,15 +21,18 @@
     "lucide-react": "^1.91.0",
     "next": "^15.5.29",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^5.4.624",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.2.9",
-    "react-dom": "^19.2.9"
+    "react-dom": "^19.2.9",
+    "sanitize-html": "^2.18.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/sanitize-html": "^2.16.2",
     "autoprefixer": "^10.4.21",
     "postcss": "^8.5.3",
     "prisma": "6.19.3",

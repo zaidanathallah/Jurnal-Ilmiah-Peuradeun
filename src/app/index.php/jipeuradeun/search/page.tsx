@@ -1,6 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+import { parseSafeDate } from "@/lib/security";
 import { OjsShell } from "@/components/peuradeun/OjsShell";
 import { SearchClient } from "@/components/peuradeun/SearchClient";
 
@@ -16,10 +17,12 @@ export default async function SearchPage({
   searchParams: Promise<{ q?: string; author?: string; after?: string; before?: string }>;
 }) {
   const sp = await searchParams;
-  const q = (sp.q || "").trim();
-  const author = (sp.author || "").trim();
-  const after = (sp.after || "").trim();
-  const before = (sp.before || "").trim();
+  const q = (sp.q || "").trim().slice(0, 200);
+  const author = (sp.author || "").trim().slice(0, 150);
+  const afterDate = parseSafeDate(sp.after);
+  const beforeDate = parseSafeDate(sp.before);
+  const after = afterDate ? afterDate.toISOString().slice(0, 10) : "";
+  const before = beforeDate ? beforeDate.toISOString().slice(0, 10) : "";
 
   const where: Record<string, unknown> = { status: "PUBLISHED" };
 
@@ -49,14 +52,14 @@ export default async function SearchPage({
     };
   }
 
-  if (after || before) {
+  if (afterDate || beforeDate) {
     const dateCond: Record<string, Date> = {};
-    if (after) dateCond.gte = new Date(after);
-    if (before) dateCond.lte = new Date(before);
+    if (afterDate) dateCond.gte = afterDate;
+    if (beforeDate) dateCond.lte = beforeDate;
     where.publishedAt = dateCond;
   }
 
-  const hasFilter = Boolean(q || author || after || before);
+  const hasFilter = Boolean(q || author || afterDate || beforeDate);
   const results = hasFilter
     ? await prisma.article.findMany({
         where,

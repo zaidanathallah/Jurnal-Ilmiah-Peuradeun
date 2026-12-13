@@ -1,8 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { enforceRateLimit, verifyCsrfOrigin } from "@/lib/security";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
+    const csrfBlocked = verifyCsrfOrigin(req);
+    if (csrfBlocked) return csrfBlocked;
+
+    const rateBlocked = enforceRateLimit(req, "public:visitor", 60, 60_000);
+    if (rateBlocked) return rateBlocked;
+
     const existing = await prisma.visitorStat.findUnique({ where: { id: 1 } });
     if (!existing) {
       return NextResponse.json({ ok: true });

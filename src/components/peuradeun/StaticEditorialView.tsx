@@ -1,16 +1,17 @@
 import React from "react";
 import Link from "next/link";
 import { BASE_PATH } from "@/lib/ojs-constants";
+import { sanitizeEditorialHtml } from "@/lib/security";
 
 function cleanContentHtml(raw: string): string {
   // Remove trailing closing pkp_structure_main div if captured from raw HTML
   let html = raw.replace(/<\/div>\s*<!--\s*pkp_structure_main\s*-->\s*$/i, "");
-  // Rewrite external Peuradeun site image URLs in static content to safe handling or keep public images
+  // Rewrite external Peuradeun site links to local routes
   html = html.replace(
     /https?:\/\/(?:www\.)?journal\.scadindependent\.org\/index\.php\/jipeuradeun/gi,
     BASE_PATH
   );
-  return html;
+  return sanitizeEditorialHtml(html);
 }
 
 export function StaticEditorialView({

@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   images: {
     unoptimized: true,
   },
@@ -8,6 +9,7 @@ const nextConfig: NextConfig = {
   experimental: {
     cpus: 2,
     webpackMemoryOptimizations: true,
+    middlewareClientMaxBodySize: "16mb",
   },
   async redirects() {
     return [

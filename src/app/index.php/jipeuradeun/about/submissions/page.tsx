@@ -5,6 +5,7 @@ import { Send, LogIn, UserPlus, CheckCircle2, FileText } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/auth";
 import { BASE_PATH, SUBMISSION_CHECKLIST } from "@/lib/ojs-constants";
+import { sanitizeEditorialHtml } from "@/lib/security";
 import { OjsShell } from "@/components/peuradeun/OjsShell";
 
 export const dynamic = "force-dynamic";
@@ -137,7 +138,9 @@ export default async function AboutSubmissionsPage() {
             <div
               className="mt-3 jip-static-html"
               dangerouslySetInnerHTML={{
-                __html: staticPage.contentHtml.replace(/<\/div>\s*<!--\s*pkp_structure_main\s*-->\s*$/i, ""),
+                __html: sanitizeEditorialHtml(
+                  staticPage.contentHtml.replace(/<\/div>\s*<!--\s*pkp_structure_main\s*-->\s*$/i, "")
+                ),
               }}
             />
           </details>

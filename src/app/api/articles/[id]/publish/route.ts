@@ -5,19 +5,44 @@ import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { inspectPdfBuffer, stampGalleyMetadata } from "@/lib/pdf-engine";
 import { readStorageFile, saveStorageFile } from "@/lib/storage";
 import { BASE_PATH } from "@/lib/ojs-constants";
+import {
+  getClientIp,
+  logSecurityEvent,
+  parseSafeDate,
+  safeApiError,
+  validateUploadedDocument,
+  verifyCsrfOrigin,
+} from "@/lib/security";
+import { publishArticleSchema } from "@/lib/validators";
 
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const csrfBlocked = verifyCsrfOrigin(req);
+    if (csrfBlocked) return csrfBlocked;
+
     const session = await getCurrentSession();
-    if (!session || !isEditorialRole(session.role)) {
+    if (!session) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    if (!isEditorialRole(session.role)) {
+      logSecurityEvent("FORBIDDEN_ACCESS", {
+        ip: getClientIp(req),
+        userId: session.userId,
+        role: session.role,
+        path: req.nextUrl.pathname,
+      });
       return NextResponse.json({ error: "Editorial privileges required to publish." }, { status: 403 });
     }
 
     const { id } = await context.params;
     const articleId = Number(id);
+    if (!Number.isInteger(articleId) || articleId <= 0) {
+      return NextResponse.json({ error: "Invalid article ID." }, { status: 400 });
+    }
+
     const existing = await prisma.article.findUnique({
       where: { id: articleId },
       include: {
@@ -29,31 +54,72 @@ export async function POST(
       return NextResponse.json({ error: "Article not found." }, { status: 404 });
     }
 
+    const cl = Number(req.headers.get("content-length") || "0");
+    if (cl > 16 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: "Upload exceeds maximum allowed size (15 MB)." },
+        { status: 413 }
+      );
+    }
+
     const contentType = req.headers.get("content-type") || "";
-    let body: Record<string, unknown> = {};
+    let rawBody: Record<string, unknown> = {};
     let uploadedPdfBuffer: Buffer | null = null;
     let uploadedFileName: string | null = null;
 
     if (contentType.includes("multipart/form-data")) {
-      const formData = await req.formData();
+      let formData: FormData;
+      try {
+        formData = await req.formData();
+      } catch {
+        return NextResponse.json({ error: "Invalid or oversized multipart upload." }, { status: 400 });
+      }
       const rawJson = formData.get("payload");
       if (typeof rawJson === "string") {
-        body = JSON.parse(rawJson);
+        try {
+          rawBody = JSON.parse(rawJson);
+        } catch {
+          return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+        }
       } else {
         for (const [k, v] of formData.entries()) {
-          if (typeof v === "string") body[k] = v;
+          if (typeof v === "string") rawBody[k] = v;
         }
       }
       const file = formData.get("file");
       if (file instanceof File && file.size > 0) {
-        uploadedPdfBuffer = Buffer.from(await file.arrayBuffer());
-        uploadedFileName = file.name;
+        const validated = await validateUploadedDocument(file, { allowedKinds: ["PDF"] });
+        if (!validated.ok) {
+          logSecurityEvent("INVALID_UPLOAD", {
+            ip: getClientIp(req),
+            userId: session.userId,
+            fileName: file.name,
+            reason: validated.error,
+          });
+          return NextResponse.json({ error: validated.error }, { status: validated.status });
+        }
+        uploadedPdfBuffer = validated.buffer;
+        uploadedFileName = validated.safeFileName;
       }
     } else {
-      body = await req.json();
+      try {
+        rawBody = await req.json();
+      } catch {
+        return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+      }
     }
 
-    let issueId = body.issueId ? Number(body.issueId) : existing.issueId;
+    const parsed = publishArticleSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid publish payload." },
+        { status: 400 }
+      );
+    }
+
+    const body = parsed.data;
+
+    let issueId = body.issueId ?? existing.issueId;
     if (!issueId) {
       const currentIssue = await prisma.issue.findFirst({
         where: { isCurrent: true },
@@ -71,28 +137,26 @@ export async function POST(
       return NextResponse.json({ error: "Selected issue does not exist." }, { status: 404 });
     }
 
-    const pages = String(body.pages || existing.pages || "1-20").trim();
-    const rawDoi = String(
+    const pages = (body.pages || existing.pages || "1-20").trim();
+    const rawDoi = (
       body.doi ||
-        body.doiSuffix ||
-        existing.doi ||
-        `10.26811/jip.v${issue.volume}i${issue.number}.${articleId}`
+      body.doiSuffix ||
+      existing.doi ||
+      `10.26811/jip.v${issue.volume}i${issue.number}.${articleId}`
     ).trim();
     const doi = rawDoi.startsWith("10.")
       ? rawDoi
       : `10.26811/jip.v${issue.volume}i${issue.number}.${rawDoi.replace(/^\/+/, "")}`;
 
-    const publishedDateStr = String(
-      body.publishedAt ||
-        (issue.publishedAt ? issue.publishedAt.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10))
-    );
-    const publishedAt = new Date(publishedDateStr);
+    const publishedDateParsed =
+      parseSafeDate(body.publishedAt) || issue.publishedAt || new Date();
+    const publishedDateStr = publishedDateParsed.toISOString().slice(0, 10);
     const addVisualStamp = body.addVisualStamp !== false && body.addVisualStamp !== "false";
 
-    // Resolve source PDF buffer (new galley upload -> existing galley -> manuscript upload)
     const existingPdfGalley = existing.galleys.find((g) => g.type === "PDF");
     let sourceBuf: Buffer | null = uploadedPdfBuffer;
-    let sourceName = uploadedFileName || existingPdfGalley?.fileName || existing.manuscriptName || `article-${articleId}.pdf`;
+    let sourceName =
+      uploadedFileName || existingPdfGalley?.fileName || existing.manuscriptName || `article-${articleId}.pdf`;
 
     if (!sourceBuf && existingPdfGalley?.filePath) {
       sourceBuf = readStorageFile(existingPdfGalley.filePath);
@@ -134,20 +198,18 @@ export async function POST(
       }
     }
 
-    // Ensure issue is published
     if (!issue.isPublished) {
       await prisma.issue.update({
         where: { id: issue.id },
-        data: { isPublished: true, publishedAt: issue.publishedAt || publishedAt },
+        data: { isPublished: true, publishedAt: issue.publishedAt || publishedDateParsed },
       });
     }
 
-    // Create or update FULL PDF galley
     if (existingPdfGalley) {
       await prisma.articleGalley.update({
         where: { id: existingPdfGalley.id },
         data: {
-          label: "FULL PDF",
+          label: body.galleyLabel || "FULL PDF",
           type: "PDF",
           filePath: finalRelPath,
           fileName: sourceName,
@@ -160,7 +222,7 @@ export async function POST(
       await prisma.articleGalley.create({
         data: {
           articleId,
-          label: "FULL PDF",
+          label: body.galleyLabel || "FULL PDF",
           type: "PDF",
           filePath: finalRelPath,
           fileName: sourceName,
@@ -178,8 +240,8 @@ export async function POST(
         pages,
         doi,
         status: "PUBLISHED",
-        publishedAt,
-        acceptedAt: existing.acceptedAt || publishedAt,
+        publishedAt: publishedDateParsed,
+        acceptedAt: existing.acceptedAt || publishedDateParsed,
         receivedAt: existing.receivedAt || existing.createdAt,
         fullTextIndex,
       },
@@ -202,7 +264,14 @@ export async function POST(
       },
     });
 
-    // Global auto-propagation across all OJS views & feeds
+    logSecurityEvent("ARTICLE_PUBLISHED", {
+      ip: getClientIp(req),
+      actorId: session.userId,
+      articleId,
+      issueId: issue.id,
+      doi,
+    });
+
     revalidatePath(BASE_PATH);
     revalidatePath(`${BASE_PATH}/issue/current`);
     revalidatePath(`${BASE_PATH}/issue/archive`);
@@ -214,7 +283,6 @@ export async function POST(
 
     return NextResponse.json({ article: publishedArticle });
   } catch (err) {
-    console.error("[api/articles/[id]/publish POST]", err);
-    return NextResponse.json({ error: "Failed to publish article." }, { status: 500 });
+    return safeApiError("api/articles/[id]/publish POST", err, "Failed to publish article.", 500);
   }
 }
