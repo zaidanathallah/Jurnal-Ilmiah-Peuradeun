@@ -12,6 +12,8 @@ Full-stack clone of **Jurnal Ilmiah Peuradeun** (*The Indonesian Journal of the 
 
 ## Quick Start
 
+> Untuk panduan lengkap langkah demi langkah khusus Windows + Laragon + HeidiSQL, lihat [PANDUAN-MENJALANKAN-LOKAL.md](./PANDUAN-MENJALANKAN-LOKAL.md).
+
 1. **Install dependencies**:
    ```bash
    npm install
