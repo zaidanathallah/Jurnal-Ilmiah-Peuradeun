@@ -15,9 +15,6 @@ export const metadata: Metadata = {
 export default async function ArchivesPage() {
   const issues = await prisma.issue.findMany({
     where: { isPublished: true },
-    include: {
-      _count: { select: { articles: { where: { status: "PUBLISHED" } } } },
-    },
     orderBy: [{ year: "desc" }, { volume: "desc" }, { number: "desc" }],
   });
 
@@ -45,9 +42,6 @@ export default async function ArchivesPage() {
             {issues.map((issue, idx) => {
               const isLatest = idx === 0;
               const shortLabel = `Vol. ${issue.volume} No. ${issue.number} (${issue.year})`;
-              const pubStr = issue.publishedAt
-                ? new Date(issue.publishedAt).toISOString().slice(0, 10)
-                : "";
 
               return (
                 <li key={issue.id} className={isLatest ? "col-span-full" : ""}>
@@ -81,7 +75,6 @@ export default async function ArchivesPage() {
                       >
                         {isLatest && <span className="text-white">Latest issue · </span>}
                         Jurnal Ilmiah Peuradeun
-                        {pubStr ? ` · ${pubStr}` : ""}
                       </div>
                       <div
                         className={`font-display font-bold leading-snug ${
@@ -89,14 +82,6 @@ export default async function ArchivesPage() {
                         }`}
                       >
                         {shortLabel}
-                      </div>
-                      <div
-                        className={`font-display text-[11px] mt-0.5 ${
-                          isLatest ? "text-[#dfe2ff]" : "text-[#5d5f73]"
-                        }`}
-                      >
-                        {issue._count.articles} published{" "}
-                        {issue._count.articles === 1 ? "article" : "articles"}
                       </div>
                     </div>
 

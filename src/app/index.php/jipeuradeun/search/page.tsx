@@ -63,11 +63,23 @@ export default async function SearchPage({
   const results = hasFilter
     ? await prisma.article.findMany({
         where,
-        include: {
-          authors: { orderBy: { order: "asc" } },
-          galleys: true,
+        select: {
+          id: true,
+          title: true,
+          subtitle: true,
+          abstract: true,
+          pages: true,
+          doi: true,
+          authors: {
+            select: { id: true, fullName: true, affiliation: true },
+            orderBy: { order: "asc" },
+          },
+          galleys: {
+            select: { id: true, label: true, type: true },
+          },
         },
         orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+        take: 100,
       })
     : [];
 

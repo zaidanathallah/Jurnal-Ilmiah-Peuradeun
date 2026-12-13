@@ -68,8 +68,8 @@ export function OjsHeader({ session }: OjsHeaderProps) {
 
           <h1 className="pkp_screen_reader">Jurnal Ilmiah Peuradeun</h1>
 
-          <div className="pkp_site_name">
-            <Link href={BASE_PATH} className="is_img">
+          <div className="pkp_site_name relative">
+            <Link href={BASE_PATH} className="is_img block">
               <picture>
                 <source media="(max-width: 767px)" srcSet="/images/peuradeun/header-mobile.jpg" />
                 <img
@@ -81,6 +81,35 @@ export function OjsHeader({ session }: OjsHeaderProps) {
                 />
               </picture>
             </Link>
+
+            {/* Clickable INDEXED IN overlay badges (Scopus, Clarivate WoS, Sinta) */}
+            <a
+              href="https://www.scopus.com/sourceid/21101176849"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Indexed in Scopus (Source ID: 21101176849)"
+              aria-label="Indexed in Scopus"
+              className="hidden md:block absolute z-20 rounded-[5px] border border-transparent transition-all duration-150 hover:scale-[1.04] hover:border-[#f5c518] hover:bg-white/10 hover:shadow-[0_0_14px_rgba(245,197,24,0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c518]"
+              style={{ left: "78.42%", top: "51.39%", width: "6.21%", height: "16.39%" }}
+            />
+            <a
+              href="https://mjl.clarivate.com/search-results?issn=2338-8617&hide_exact_match_fl=true&utm_source=mjl&utm_medium=share-by-link&utm_campaign=search-results-share-these-results"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Indexed in Clarivate Analytics — Web of Science (ESCI)"
+              aria-label="Indexed in Clarivate Analytics Web of Science"
+              className="hidden md:block absolute z-20 rounded-[5px] border border-transparent transition-all duration-150 hover:scale-[1.04] hover:border-[#f5c518] hover:bg-white/10 hover:shadow-[0_0_14px_rgba(245,197,24,0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c518]"
+              style={{ left: "85.08%", top: "51.39%", width: "6.21%", height: "16.39%" }}
+            />
+            <a
+              href="https://sinta.kemdiktisaintek.go.id/journals/profile/1038"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Accredited Sinta 1 — Kemdiktisaintek"
+              aria-label="Indexed in Sinta 1"
+              className="hidden md:block absolute z-20 rounded-[5px] border border-transparent transition-all duration-150 hover:scale-[1.04] hover:border-[#f5c518] hover:bg-white/10 hover:shadow-[0_0_14px_rgba(245,197,24,0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c518]"
+              style={{ left: "91.75%", top: "51.39%", width: "6.21%", height: "16.39%" }}
+            />
           </div>
         </div>
 

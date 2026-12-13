@@ -1,6 +1,4 @@
-"use client";
-
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { FileText, FileDown } from "lucide-react";
 import { BASE_PATH } from "@/lib/ojs-constants";
@@ -25,8 +23,6 @@ export interface ArticleSummaryData {
 }
 
 export function ArticleSummaryCard({ article }: { article: ArticleSummaryData }) {
-  const [showAbstract, setShowAbstract] = useState(false);
-
   const pdfGalley = article.galleys.find((g) => g.type === "PDF") || article.galleys[0];
   const fullTitle = article.subtitle ? `${article.title}: ${article.subtitle}` : article.title;
 
@@ -69,20 +65,20 @@ export function ArticleSummaryCard({ article }: { article: ArticleSummaryData })
 
       <ul className="galleys_links">
         <li>
-          <button
-            type="button"
-            onClick={() => setShowAbstract((v) => !v)}
+          <Link
+            href={`${BASE_PATH}/article/view/${article.id}`}
             className="obj_galley_link file"
-            aria-expanded={showAbstract}
+            id={`article-${article.id}-abstract`}
           >
             <FileText size={12} />
             <span>ABSTRACT</span>
-          </button>
+          </Link>
         </li>
         {pdfGalley && (
           <li>
             <Link
               className="obj_galley_link pdf"
+              id={`article-${article.id}-galley-${pdfGalley.id}`}
               href={`${BASE_PATH}/article/view/${article.id}/${pdfGalley.id}`}
             >
               <FileDown size={12} />
@@ -91,25 +87,6 @@ export function ArticleSummaryCard({ article }: { article: ArticleSummaryData })
           </li>
         )}
       </ul>
-
-      {showAbstract && (
-        <div className="col-span-full mt-3 rounded-xl border border-[#e4e2ec] bg-[#f7f7fd] p-3.5 text-[13px] leading-relaxed text-[#1d1d2b]">
-          <p className="italic m-0 text-justify">{article.abstract}</p>
-          <div className="mt-2 flex items-center justify-between text-[11.5px] font-display">
-            {article.doi && (
-              <span className="text-[#5d5f73]">
-                DOI: <strong className="text-[#0f14b6]">{article.doi}</strong>
-              </span>
-            )}
-            <Link
-              href={`${BASE_PATH}/article/view/${article.id}`}
-              className="font-bold text-[#0f14b6] hover:underline ml-auto"
-            >
-              Open Full Article Page &rarr;
-            </Link>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,0 +1,10 @@
+/*! Font Awesome 4.7.0 / OJS 3.4 Compatibility Layer */
+.fa {
+  display: inline-block;
+  font: normal normal normal 14px/1 FontAwesome, inherit;
+  font-size: inherit;
+  text-rendering: auto;
+  -webkit-font-smoothing: antialiased;
+}
+.fa-lg { font-size: 1.33333333em; line-height: 0.75em; vertical-align: -15%; }
+.fa-fw { width: 1.28571429em; text-align: center; }

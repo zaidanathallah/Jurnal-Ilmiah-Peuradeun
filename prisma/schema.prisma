@@ -50,6 +50,7 @@ model JournalConfig {
 
 model Issue {
   id          Int       @id @default(autoincrement())
+  sourceId    Int?      @unique
   volume      Int
   number      Int
   year        Int
@@ -67,6 +68,7 @@ model Issue {
 
 model Article {
   id                Int       @id @default(autoincrement())
+  sourceId          Int?      @unique
   issueId           Int?
   submitterId       String?
   section           String    @default("Articles")
@@ -134,17 +136,18 @@ model CitationReference {
 }
 
 model ArticleGalley {
-  id        Int      @id @default(autoincrement())
-  articleId Int
-  label     String
-  type      String
-  filePath  String?  @db.VarChar(500)
-  fileName  String?  @db.VarChar(500)
-  fileSize  Int      @default(0)
-  pageCount Int      @default(0)
-  isStamped Boolean  @default(false)
-  downloads Int      @default(0)
-  createdAt DateTime @default(now())
+  id           Int      @id @default(autoincrement())
+  articleId    Int
+  label        String
+  type         String
+  filePath     String?  @db.VarChar(500)
+  fileName     String?  @db.VarChar(500)
+  sourcePdfUrl String?  @db.VarChar(500)
+  fileSize     Int      @default(0)
+  pageCount    Int      @default(0)
+  isStamped    Boolean  @default(false)
+  downloads    Int      @default(0)
+  createdAt    DateTime @default(now())
 
   article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
 

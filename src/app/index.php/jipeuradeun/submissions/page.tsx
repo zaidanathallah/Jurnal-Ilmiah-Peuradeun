@@ -21,28 +21,56 @@ export default async function SubmissionsDashboardPage() {
 
   const editorial = isEditorialRole(session.role);
 
+  const dashboardSelect = {
+    id: true,
+    title: true,
+    subtitle: true,
+    abstract: true,
+    keywords: true,
+    section: true,
+    status: true,
+    doi: true,
+    pages: true,
+    issueId: true,
+    manuscriptName: true,
+    manuscriptPath: true,
+    createdAt: true,
+    publishedAt: true,
+    issue: { select: { id: true, title: true, volume: true, number: true, year: true } },
+    authors: { orderBy: { order: "asc" as const } },
+    galleys: true,
+    reviews: {
+      include: { reviewer: { select: { id: true, fullName: true, email: true } } },
+      orderBy: { createdAt: "desc" as const },
+    },
+    logs: { orderBy: { createdAt: "desc" as const }, take: 15 },
+  };
+
   const [articles, issues, reviewers] = await Promise.all([
-    prisma.article.findMany({
-      where: editorial
-        ? undefined
-        : {
+    editorial
+      ? Promise.all([
+          prisma.article.findMany({
+            where: { status: { not: "PUBLISHED" } },
+            select: dashboardSelect,
+            orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+          }),
+          prisma.article.findMany({
+            where: { status: "PUBLISHED" },
+            select: dashboardSelect,
+            orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+            take: 80,
+          }),
+        ]).then(([pending, published]) => [...pending, ...published])
+      : prisma.article.findMany({
+          where: {
             OR: [
               { submitterId: session.userId },
               { reviews: { some: { reviewerId: session.userId } } },
             ],
           },
-      include: {
-        issue: { select: { id: true, title: true, volume: true, number: true, year: true } },
-        authors: { orderBy: { order: "asc" } },
-        galleys: true,
-        reviews: {
-          include: { reviewer: { select: { id: true, fullName: true, email: true } } },
-          orderBy: { createdAt: "desc" },
-        },
-        logs: { orderBy: { createdAt: "desc" }, take: 15 },
-      },
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-    }),
+          select: dashboardSelect,
+          orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        }),
     prisma.issue.findMany({
       select: { id: true, volume: true, number: true, year: true, title: true, isCurrent: true },
       orderBy: [{ year: "desc" }, { volume: "desc" }, { number: "desc" }],

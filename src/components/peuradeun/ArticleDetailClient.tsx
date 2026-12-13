@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   FileText,
   FileDown,
-  Link2,
+  KeyRound,
   Tag,
   Calendar,
   BookOpen,
@@ -20,6 +20,7 @@ import {
   User,
 } from "lucide-react";
 import { BASE_PATH } from "@/lib/ojs-constants";
+import { trackGaEvent } from "@/lib/analytics";
 import {
   formatCitation,
   generateBibtex,
@@ -97,6 +98,11 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
   const [views, setViews] = useState(article.abstractViews);
 
   useEffect(() => {
+    trackGaEvent("view_article_abstract", {
+      article_id: article.id,
+      article_title: article.title,
+      doi: article.doi || undefined,
+    });
     const key = `jip_viewed_${article.id}`;
     if (typeof window !== "undefined" && !sessionStorage.getItem(key)) {
       sessionStorage.setItem(key, "1");
@@ -107,7 +113,7 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
         })
         .catch(() => {});
     }
-  }, [article.id]);
+  }, [article.id, article.title, article.doi]);
 
   // Build unique numbered affiliations map for superscript indices
   const affiliationIndexMap = useMemo(() => {
@@ -148,7 +154,12 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
     [citable, citeFormat]
   );
 
-  function downloadFile(content: string, filename: string, mime: string) {
+  function downloadFile(content: string, filename: string, mime: string, exportFormat: string) {
+    trackGaEvent("export_citation", {
+      article_id: article.id,
+      citation_format: exportFormat,
+      doi: article.doi || undefined,
+    });
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -163,6 +174,11 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
   async function copyCitation() {
     try {
       await navigator.clipboard.writeText(formattedCitation);
+      trackGaEvent("export_citation", {
+        article_id: article.id,
+        citation_format: citeFormat,
+        doi: article.doi || undefined,
+      });
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -293,9 +309,9 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
 
             {/* DOI */}
             {article.doi && (
-              <section className="flex flex-col sm:flex-row sm:items-baseline gap-2.5 px-3 py-2 rounded-[10px] bg-[#eceefc] mb-1.5">
+              <section className="flex flex-col sm:flex-row sm:items-baseline gap-2.5 px-3 py-2 rounded-[10px] bg-[#eef1fb] mb-1.5">
                 <h2 className="flex-none inline-flex items-center gap-1.5 m-0 font-display text-[11.5px] font-bold tracking-[0.08em] uppercase text-[#0f14b6]">
-                  <Link2 size={13} className="text-[#c9a227]" />
+                  <KeyRound size={13} className="text-[#c9a227]" />
                   <span>DOI:</span>
                 </h2>
                 <span className="value">
@@ -313,7 +329,7 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
 
             {/* Keywords */}
             {article.keywords.length > 0 && (
-              <section className="flex flex-col sm:flex-row sm:items-baseline gap-2.5 px-3 py-2 rounded-[10px] bg-[#eceefc] mb-[22px]">
+              <section className="flex flex-col sm:flex-row sm:items-baseline gap-2.5 px-3 py-2 rounded-[10px] bg-[#eef1fb] mb-[22px]">
                 <h2 className="flex-none inline-flex items-center gap-1.5 m-0 font-display text-[11.5px] font-bold tracking-[0.08em] uppercase text-[#0f14b6]">
                   <Tag size={13} className="text-[#c9a227]" />
                   <span>Keywords:</span>
@@ -405,6 +421,13 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
                 {pdfGalley && (
                   <a
                     href={`${BASE_PATH}/article/download/${article.id}/${pdfGalley.id}`}
+                    onClick={() =>
+                      trackGaEvent("download_full_pdf", {
+                        article_id: article.id,
+                        galley_id: pdfGalley.id,
+                        article_title: article.title,
+                      })
+                    }
                     className="obj_galley_link file justify-center py-2 text-[12px]"
                   >
                     <Download size={14} />
@@ -489,7 +512,8 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
                       downloadFile(
                         generateBibtex(citable),
                         `jip-article-${article.id}.bib`,
-                        "application/x-bibtex"
+                        "application/x-bibtex",
+                        "BibTeX"
                       )
                     }
                     className="inline-flex items-center gap-1 rounded-full bg-[#eceefc] px-2.5 py-1 font-display text-[11px] font-bold text-[#0f14b6] hover:bg-[#c9a227] hover:text-[#221864] transition-colors"
@@ -503,7 +527,8 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
                       downloadFile(
                         generateRis(citable),
                         `jip-article-${article.id}.ris`,
-                        "application/x-research-info-systems"
+                        "application/x-research-info-systems",
+                        "RIS"
                       )
                     }
                     className="inline-flex items-center gap-1 rounded-full bg-[#eceefc] px-2.5 py-1 font-display text-[11px] font-bold text-[#0f14b6] hover:bg-[#c9a227] hover:text-[#221864] transition-colors"

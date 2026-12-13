@@ -122,7 +122,11 @@ export function HeroJournalProfile() {
               <a href="https://www.scopus.com/sourceid/21101176849" target="_blank" rel="noopener noreferrer">
                 Scopus
               </a>
-              <a href="https://mjl.clarivate.com/search-results?issn=2338-8617" target="_blank" rel="noopener noreferrer">
+              <a
+                href="https://mjl.clarivate.com/search-results?issn=2338-8617&hide_exact_match_fl=true&utm_source=mjl&utm_medium=share-by-link&utm_campaign=search-results-share-these-results"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 Web of Science
               </a>
               <a href="https://sinta.kemdiktisaintek.go.id/journals/profile/1038" target="_blank" rel="noopener noreferrer">

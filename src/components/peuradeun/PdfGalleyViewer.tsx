@@ -1,9 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, ExternalLink } from "lucide-react";
 import { BASE_PATH } from "@/lib/ojs-constants";
+import { trackGaEvent } from "@/lib/analytics";
 
 interface PdfGalleyViewerProps {
   articleId: number;
@@ -23,6 +24,15 @@ export function PdfGalleyViewer({
   const inlinePdfUrl = `${BASE_PATH}/article/download/${articleId}/${galleyId}?inline=1`;
   const downloadPdfUrl = `${BASE_PATH}/article/download/${articleId}/${galleyId}`;
 
+  useEffect(() => {
+    trackGaEvent("view_full_pdf", {
+      article_id: articleId,
+      galley_id: galleyId,
+      article_title: title,
+      doi: doi || undefined,
+    });
+  }, [articleId, galleyId, title, doi]);
+
   return (
     <div className="flex flex-col h-screen w-screen bg-[#2e3038] overflow-hidden">
       <header className="header_view flex items-center justify-between gap-3 h-[46px] px-3 bg-[#0f14b6] border-b-[3px] border-[#c9a227] text-white flex-none">
@@ -31,7 +41,7 @@ export function PdfGalleyViewer({
           className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 font-display text-[12px] font-bold text-white no-underline hover:bg-[#c9a227] hover:text-[#221864] transition-colors flex-none"
         >
           <ArrowLeft size={14} />
-          <span>Back to Article Details</span>
+          <span>Return to Article Details</span>
         </Link>
 
         <Link
@@ -62,6 +72,13 @@ export function PdfGalleyViewer({
           <a
             href={downloadPdfUrl}
             download
+            onClick={() =>
+              trackGaEvent("download_full_pdf", {
+                article_id: articleId,
+                galley_id: galleyId,
+                article_title: title,
+              })
+            }
             className="download inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 font-display text-[12px] font-bold text-[#0f14b6] no-underline hover:bg-[#c9a227] hover:text-[#221864] transition-colors"
           >
             <Download size={14} />

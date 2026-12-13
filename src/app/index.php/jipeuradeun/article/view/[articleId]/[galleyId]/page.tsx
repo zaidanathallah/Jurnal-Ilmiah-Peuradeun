@@ -33,8 +33,8 @@ export default async function GalleyViewerPage({
   const galId = Number(galleyId);
   if (Number.isNaN(artId) || Number.isNaN(galId)) notFound();
 
-  const article = await prisma.article.findUnique({
-    where: { id: artId },
+  const article = await prisma.article.findFirst({
+    where: { OR: [{ id: artId }, { sourceId: artId }] },
     include: { galleys: true },
   });
   if (!article) notFound();
@@ -46,16 +46,16 @@ export default async function GalleyViewerPage({
     if (!allowed) notFound();
   }
 
-  const galley = article.galleys.find((g) => g.id === galId);
+  const galley = article.galleys.find((g) => g.id === galId) || article.galleys.find((g) => g.type === "PDF");
   if (!galley) notFound();
 
-  if (galley.type === "ABSTRACT" || !galley.filePath) {
-    redirect(`${BASE_PATH}/article/view/${artId}`);
+  if (galley.type === "ABSTRACT" || (!galley.filePath && !galley.sourcePdfUrl)) {
+    redirect(`${BASE_PATH}/article/view/${article.id}`);
   }
 
   return (
     <PdfGalleyViewer
-      articleId={artId}
+      articleId={article.id}
       galleyId={galley.id}
       title={article.title}
       pageCount={galley.pageCount}

@@ -14,54 +14,83 @@ export function parseKeywords(raw: string): string[] {
     .filter(Boolean);
 }
 
+function startPageNumber(pages?: string | null): number {
+  if (!pages) return Number.MAX_SAFE_INTEGER;
+  const match = pages.match(/\d+/);
+  return match ? Number(match[0]) : Number.MAX_SAFE_INTEGER;
+}
+
+export function sortArticlesByPage<T extends { id: number; pages?: string | null }>(articles: T[]): T[] {
+  return [...articles].sort((a, b) => {
+    const diff = startPageNumber(a.pages) - startPageNumber(b.pages);
+    return diff !== 0 ? diff : a.id - b.id;
+  });
+}
+
+const SUMMARY_ARTICLE_SELECT = {
+  id: true,
+  title: true,
+  subtitle: true,
+  abstract: true,
+  pages: true,
+  doi: true,
+  authors: {
+    select: { id: true, fullName: true, affiliation: true },
+    orderBy: { order: "asc" as const },
+  },
+  galleys: {
+    select: { id: true, label: true, type: true },
+  },
+};
+
 export async function getCurrentIssueWithArticles() {
   const current = await prisma.issue.findFirst({
     where: { isPublished: true, isCurrent: true },
     include: {
       articles: {
         where: { status: "PUBLISHED" },
-        include: {
-          authors: { orderBy: { order: "asc" } },
-          galleys: true,
-        },
-        orderBy: [{ pages: "asc" }, { id: "asc" }],
+        select: SUMMARY_ARTICLE_SELECT,
+        orderBy: [{ id: "asc" }],
       },
     },
     orderBy: [{ year: "desc" }, { volume: "desc" }, { number: "desc" }],
   });
 
-  if (current) return current;
+  if (current) {
+    return {
+      ...current,
+      articles: sortArticlesByPage(current.articles),
+    };
+  }
 
-  return prisma.issue.findFirst({
+  const latest = await prisma.issue.findFirst({
     where: { isPublished: true },
     include: {
       articles: {
         where: { status: "PUBLISHED" },
-        include: {
-          authors: { orderBy: { order: "asc" } },
-          galleys: true,
-        },
-        orderBy: [{ pages: "asc" }, { id: "asc" }],
+        select: SUMMARY_ARTICLE_SELECT,
+        orderBy: [{ id: "asc" }],
       },
     },
     orderBy: [{ year: "desc" }, { volume: "desc" }, { number: "desc" }],
   });
+
+  return latest ? { ...latest, articles: sortArticlesByPage(latest.articles) } : null;
 }
 
 export async function getIssueByIdWithArticles(issueId: number) {
-  return prisma.issue.findUnique({
-    where: { id: issueId },
+  const issue = await prisma.issue.findFirst({
+    where: { OR: [{ id: issueId }, { sourceId: issueId }] },
     include: {
       articles: {
         where: { status: "PUBLISHED" },
-        include: {
-          authors: { orderBy: { order: "asc" } },
-          galleys: true,
-        },
-        orderBy: [{ pages: "asc" }, { id: "asc" }],
+        select: SUMMARY_ARTICLE_SELECT,
+        orderBy: [{ id: "asc" }],
       },
     },
   });
+
+  return issue ? { ...issue, articles: sortArticlesByPage(issue.articles) } : null;
 }
 
 export async function getStaticPageBySlug(slug: string) {

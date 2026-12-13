@@ -2,6 +2,7 @@ import React from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+import { BASE_PATH, JOURNAL_META } from "@/lib/ojs-constants";
 import { OjsShell } from "@/components/peuradeun/OjsShell";
 import { StaticEditorialView } from "@/components/peuradeun/StaticEditorialView";
 
@@ -57,8 +58,37 @@ export default async function StaticOjsCatchAllPage({
     notFound();
   }
 
+  const isProfile = normalized.toLowerCase() === "profile" || normalized.toLowerCase() === "about";
+  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const periodicalJsonLd = isProfile
+    ? {
+        "@context": "https://schema.org",
+        "@type": "Periodical",
+        name: JOURNAL_META.title,
+        alternateName: `${JOURNAL_META.acronym} — ${JOURNAL_META.subtitle}`,
+        url: `${siteBase}${BASE_PATH}/${normalized}`,
+        issn: [JOURNAL_META.issnPrint, JOURNAL_META.issnOnline],
+        inLanguage: "en",
+        license: JOURNAL_META.licenseUrl,
+        isAccessibleForFree: true,
+        publisher: {
+          "@type": "Organization",
+          name: JOURNAL_META.publisher,
+          url: "https://www.scadindependent.org/",
+        },
+      }
+    : null;
+
   return (
     <OjsShell>
+      {periodicalJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(periodicalJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
+      )}
       <StaticEditorialView title={page.title} contentHtml={page.contentHtml} />
     </OjsShell>
   );

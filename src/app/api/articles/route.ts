@@ -76,7 +76,28 @@ export async function GET(req: NextRequest) {
 
     const articles = await prisma.article.findMany({
       where,
-      include: {
+      select: {
+        id: true,
+        issueId: true,
+        submitterId: true,
+        section: true,
+        title: true,
+        subtitle: true,
+        abstract: true,
+        keywords: true,
+        doi: true,
+        pages: true,
+        status: true,
+        receivedAt: true,
+        acceptedAt: true,
+        publishedAt: true,
+        commentsToEditor: true,
+        manuscriptPath: true,
+        manuscriptName: true,
+        abstractViews: true,
+        pdfDownloads: true,
+        createdAt: true,
+        updatedAt: true,
         authors: { orderBy: { order: "asc" } },
         galleys: true,
         issue: true,
@@ -85,6 +106,7 @@ export async function GET(req: NextRequest) {
           : false,
       },
       orderBy: [{ publishedAt: "desc" }, { updatedAt: "desc" }],
+      take: 120,
     });
 
     const sanitized = articles.map((a) => {
