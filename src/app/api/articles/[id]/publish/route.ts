@@ -142,18 +142,7 @@ export async function POST(
       });
     }
 
-    // Upsert ABSTRACT galley and FULL PDF galley
-    const existingAbstractGalley = existing.galleys.find((g) => g.type === "ABSTRACT");
-    if (!existingAbstractGalley) {
-      await prisma.articleGalley.create({
-        data: {
-          articleId,
-          label: "ABSTRACT",
-          type: "ABSTRACT",
-        },
-      });
-    }
-
+    // Create or update FULL PDF galley
     if (existingPdfGalley) {
       await prisma.articleGalley.update({
         where: { id: existingPdfGalley.id },

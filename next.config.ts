@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
     unoptimized: true,
   },
   serverExternalPackages: ["pdfjs-dist", "pdf-lib", "bcryptjs", "@prisma/client"],
+  experimental: {
+    cpus: 2,
+    webpackMemoryOptimizations: true,
+  },
   async redirects() {
     return [
       {
