@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 dns.setDefaultResultOrder("ipv4first");
 
 export const DEFAULT_UPSTREAM_TIMEOUT_MS = 25_000;
-export const DEFAULT_RETRY_DELAYS_MS = [1500, 3000, 6000];
+export const DEFAULT_RETRY_DELAYS_MS = [5000, 10000];
 
 const BROWSER_HEADERS: Record<string, string> = {
   "User-Agent":
@@ -28,15 +28,10 @@ export function buildHostFallbackUrls(rawUrl: string): string[] {
     const u = new URL(rawUrl);
     const host = u.hostname.toLowerCase();
     if (host === "www.journal.scadindependent.org" || host === "journal.scadindependent.org") {
-      const noWww = new URL(u.toString());
-      noWww.protocol = "https:";
-      noWww.hostname = "journal.scadindependent.org";
-
-      const withWww = new URL(u.toString());
-      withWww.protocol = "https:";
-      withWww.hostname = "www.journal.scadindependent.org";
-
-      return [noWww.toString(), withWww.toString()];
+      const canonical = new URL(u.toString());
+      canonical.protocol = "https:";
+      canonical.hostname = "journal.scadindependent.org";
+      return [canonical.toString()];
     }
   } catch {
     // keep rawUrl fallback below
@@ -224,8 +219,10 @@ export async function resilientFetch(
           const msg = formatDetailedNetworkError(null, candidateUrl, res.status);
           errors.push(msg);
           await res.body?.cancel().catch(() => {});
-          if (attempt < maxRetries) {
-            await delay(retryDelays[attempt] ?? 6000);
+          // Polite backoff on 429/503 (5s-10s); stop after max 1 backoff retry to protect upstream
+          const politeMax = res.status === 429 || res.status === 503 ? Math.min(maxRetries, 1) : maxRetries;
+          if (attempt < politeMax) {
+            await delay(retryDelays[attempt] ?? 8000);
             continue;
           }
           break;

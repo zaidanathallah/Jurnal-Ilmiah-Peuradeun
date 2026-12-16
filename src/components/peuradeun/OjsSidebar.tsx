@@ -127,7 +127,7 @@ export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
               rel="noopener noreferrer"
             >
               <img
-                src="/images/peuradeun/scimago-sjr.png"
+                src="/uploads/synced/theme/scimago-sjr.webp"
                 alt="SCImago Journal & Country Rank — Q1 Arts and Humanities (SJR 2025: 0.42)"
                 className="w-full max-w-[200px] h-auto mx-auto"
               />
@@ -203,7 +203,7 @@ export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
           </p>
           <div className="pics">
             <a className="ph tall" href={EXTERNAL_LINKS.scad} target="_blank" rel="noopener noreferrer">
-              <img src="/images/peuradeun/scad-independent.jpg" alt="SCAD Independent" className="max-w-full h-auto mx-auto" />
+              <img src="/uploads/synced/theme/scad-independent.webp" alt="SCAD Independent" className="max-w-full h-auto mx-auto" />
             </a>
           </div>
         </div>
@@ -216,7 +216,7 @@ export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
           </p>
           <div className="pics">
             <a className="ph" href={EXTERNAL_LINKS.scopus} target="_blank" rel="noopener noreferrer">
-              <img src="/images/peuradeun/idx-scopus.png" alt="Scopus" className="max-h-[44px] w-auto mx-auto" />
+              <img src="/uploads/synced/theme/idx-scopus.webp" alt="Scopus" className="max-h-[44px] w-auto mx-auto" />
             </a>
             <a
               className="ph"
@@ -224,10 +224,10 @@ export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              <img src="/images/peuradeun/idx-wos.jpg" alt="Web of Science" className="max-h-[44px] w-auto mx-auto" />
+              <img src="/uploads/synced/theme/idx-wos.webp" alt="Web of Science" className="max-h-[44px] w-auto mx-auto" />
             </a>
             <a className="ph" href={EXTERNAL_LINKS.sinta} target="_blank" rel="noopener noreferrer">
-              <img src="/images/peuradeun/idx-sinta.png" alt="Sinta 1" className="max-h-[44px] w-auto mx-auto" />
+              <img src="/uploads/synced/theme/idx-sinta.webp" alt="Sinta 1" className="max-h-[44px] w-auto mx-auto" />
             </a>
             <a
               className="ph"
@@ -235,7 +235,7 @@ export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              <img src="/images/peuradeun/idx-copernicus.png" alt="Index Copernicus International" className="max-h-[44px] w-auto mx-auto" />
+              <img src="/uploads/synced/theme/idx-copernicus.webp" alt="Index Copernicus International" className="max-h-[44px] w-auto mx-auto" />
             </a>
           </div>
           <Link className="other" href={`${BASE_PATH}/indexed`}>
@@ -386,7 +386,7 @@ export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
           aria-label="Follow SCAD Independent on Instagram"
         >
           <img
-            src="/images/peuradeun/instagram.png"
+            src="/uploads/synced/theme/instagram.webp"
             alt="Follow us on Instagram (@scadindependent)"
             width={807}
             height={258}
@@ -404,7 +404,7 @@ export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
                   href={`${BASE_PATH}/gateway/plugin/WebFeedGatewayPlugin/atom`}
                   title="Atom 1.0 Feed"
                 >
-                  <img src="/images/peuradeun/atom.svg" alt="Atom logo" className="h-[18px] w-auto" />
+                  <img src="/uploads/synced/theme/atom.svg" alt="Atom logo" className="h-[18px] w-auto" />
                 </a>
               </li>
               <li>
@@ -412,7 +412,7 @@ export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
                   href={`${BASE_PATH}/gateway/plugin/WebFeedGatewayPlugin/rss2`}
                   title="RSS 2.0 Feed"
                 >
-                  <img src="/images/peuradeun/rss2.svg" alt="RSS2 logo" className="h-[18px] w-auto" />
+                  <img src="/uploads/synced/theme/rss2.svg" alt="RSS2 logo" className="h-[18px] w-auto" />
                 </a>
               </li>
               <li>
@@ -420,7 +420,7 @@ export function OjsSidebar({ visitorStat }: OjsSidebarProps) {
                   href={`${BASE_PATH}/gateway/plugin/WebFeedGatewayPlugin/rss`}
                   title="RSS 1.0 Feed"
                 >
-                  <img src="/images/peuradeun/rss1.svg" alt="RSS1 logo" className="h-[18px] w-auto" />
+                  <img src="/uploads/synced/theme/rss1.svg" alt="RSS1 logo" className="h-[18px] w-auto" />
                 </a>
               </li>
             </ul>

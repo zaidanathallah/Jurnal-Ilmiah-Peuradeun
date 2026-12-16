@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
         year: d.year,
         title,
         description: d.description?.trim() || null,
-        coverImage: uploadedCover?.publicUrl || d.coverImage || "/images/peuradeun/journal-cover.jpg",
+        coverImage: uploadedCover?.publicUrl || d.coverImage || "/uploads/synced/theme/journal-cover.webp",
         isCurrent,
         isPublished,
         publishedAt,

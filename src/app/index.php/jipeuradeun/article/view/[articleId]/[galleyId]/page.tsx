@@ -15,10 +15,13 @@ export async function generateMetadata({
   params: Promise<{ articleId: string; galleyId: string }>;
 }): Promise<Metadata> {
   const { articleId } = await params;
-  const article = await prisma.article.findUnique({
-    where: { id: Number(articleId) },
-    select: { title: true },
-  });
+  const artId = Number(articleId);
+  const article = Number.isInteger(artId)
+    ? await prisma.article.findFirst({
+        where: { OR: [{ id: artId }, { sourceId: artId }, { upstreamId: articleId }] },
+        select: { title: true },
+      })
+    : null;
   return {
     title: article ? `View of ${article.title}` : "View PDF Galley",
   };
@@ -35,7 +38,7 @@ export default async function GalleyViewerPage({
   if (Number.isNaN(artId) || Number.isNaN(galId)) notFound();
 
   const article = await prisma.article.findFirst({
-    where: { OR: [{ id: artId }, { sourceId: artId }] },
+    where: { OR: [{ id: artId }, { sourceId: artId }, { upstreamId: articleId }] },
     include: { galleys: true },
   });
   if (!article) notFound();
@@ -47,7 +50,10 @@ export default async function GalleyViewerPage({
     if (!allowed) notFound();
   }
 
-  const galley = article.galleys.find((g) => g.id === galId) || article.galleys.find((g) => g.type === "PDF");
+  const galley =
+    article.galleys.find((g) => g.id === galId) ||
+    article.galleys.find((g) => g.upstreamId === String(galId)) ||
+    article.galleys.find((g) => g.type === "PDF");
   if (!galley) notFound();
 
   if (galley.type === "ABSTRACT" || (!galley.filePath && !galley.sourcePdfUrl)) {

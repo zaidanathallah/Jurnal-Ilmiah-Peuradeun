@@ -39,7 +39,7 @@ export function HeroJournalProfile() {
             title="View cover"
           >
             <img
-              src="/images/peuradeun/journal-cover.jpg"
+              src="/uploads/synced/theme/journal-cover.webp"
               alt="Jurnal Ilmiah Peuradeun cover"
             />
             <span className="absolute right-1.5 bottom-1.5 w-[26px] h-[26px] rounded-full bg-[#c9a227] text-[#221864] grid place-items-center shadow-[0_0_0_2px_#fff] opacity-0 scale-75 transition-all group-hover:opacity-100 group-hover:scale-100">
@@ -201,7 +201,7 @@ export function HeroJournalProfile() {
               <X size={22} />
             </button>
             <img
-              src="/images/peuradeun/journal-cover.jpg"
+              src="/uploads/synced/theme/journal-cover.webp"
               alt="Jurnal Ilmiah Peuradeun cover"
               className="max-h-[80vh] w-auto rounded-2xl border-4 border-[#c9a227] bg-white shadow-2xl"
             />

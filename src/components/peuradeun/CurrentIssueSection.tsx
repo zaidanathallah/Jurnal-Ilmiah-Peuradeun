@@ -55,7 +55,7 @@ export function CurrentIssueSection({
           {showCover && (
             <div className="flex flex-col sm:flex-row gap-4 items-start pt-2 pb-2">
               <img
-                src={issue.coverImage || "/images/peuradeun/journal-cover.jpg"}
+                src={issue.coverImage || "/uploads/synced/theme/journal-cover.webp"}
                 alt={issue.title}
                 className="w-[120px] rounded-lg border-2 border-[#c9a227] shadow-md flex-none"
               />

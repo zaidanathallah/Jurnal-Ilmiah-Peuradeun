@@ -15,6 +15,7 @@ const CSP_DIRECTIVES = [
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.googletagmanager.com",
   "frame-src 'self' blob: https://www.googletagmanager.com",
+  "worker-src 'self' blob:",
   "object-src 'self' blob:",
   "connect-src 'self' https://www.googletagmanager.com https://www.google-analytics.com https://analytics.google.com https://*.google-analytics.com https://*.analytics.google.com",
   "frame-ancestors 'self'",

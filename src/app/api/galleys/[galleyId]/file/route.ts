@@ -16,8 +16,8 @@ export async function GET(
     return NextResponse.json({ error: "Invalid galley ID." }, { status: 400 });
   }
 
-  const galley = await prisma.articleGalley.findUnique({
-    where: { id: galleyId },
+  const galley = await prisma.articleGalley.findFirst({
+    where: { OR: [{ id: galleyId }, { upstreamId: String(galleyId) }] },
     include: {
       article: {
         select: { id: true, status: true, submitterId: true },

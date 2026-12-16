@@ -42,7 +42,7 @@ export function OjsFooter() {
                     rel="noopener noreferrer"
                   >
                     <img
-                      src="/images/peuradeun/cc-by-sa.png"
+                      src="/uploads/synced/theme/cc-by-sa.webp"
                       alt="Creative Commons License"
                       width={88}
                       height={31}
@@ -121,7 +121,7 @@ export function OjsFooter() {
             <Link href={`${BASE_PATH}/about/aboutThisPublishingSystem`} title="About this Publishing System">
               <img
                 alt="More information about the publishing system, Platform and Workflow by OJS/PKP."
-                src="/images/peuradeun/ojs-brand.png"
+                src="/uploads/synced/theme/ojs-brand.webp"
                 className="inline-block h-[50px] w-auto brightness-0 invert opacity-95 hover:opacity-80 transition-opacity"
               />
             </Link>

@@ -399,7 +399,7 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
             <div className="rounded-[14px] border border-[#e4e2ec] bg-white p-3 shadow-[0_8px_18px_-14px_rgba(21,15,69,0.28)]">
               <div className="mb-3 overflow-hidden rounded-lg border-2 border-[#c9a227]/70 w-[140px] mx-auto">
                 <img
-                  src={article.issue?.coverImage || "/images/peuradeun/journal-cover.jpg"}
+                  src={article.issue?.coverImage || "/uploads/synced/theme/journal-cover.webp"}
                   alt={article.issue?.title || "Jurnal Ilmiah Peuradeun"}
                   className="w-full h-auto block"
                 />
@@ -605,7 +605,7 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
                   className="inline-block"
                 >
                   <img
-                    src="/images/peuradeun/cc-by-sa.png"
+                    src="/uploads/synced/theme/cc-by-sa.webp"
                     alt="Creative Commons License"
                     width={88}
                     height={31}

@@ -57,7 +57,7 @@ export default async function ArchivesPage() {
                     {isLatest ? (
                       <div className="relative flex-none w-[52px] h-[52px] rounded-xl bg-[#c9a227] grid place-items-center shadow-[0_0_0_3px_rgba(201,162,39,0.28)]">
                         <img
-                          src={issue.coverImage || "/images/peuradeun/journal-cover.jpg"}
+                          src={issue.coverImage || "/uploads/synced/theme/journal-cover.webp"}
                           alt={shortLabel}
                           className="w-7 h-[41px] object-cover rounded-[2px] shadow-md transition-transform group-hover:scale-110"
                         />

@@ -18,13 +18,31 @@ model User {
   orcid        String?
   bio          String?  @db.Text
   role         String   @default("AUTHOR")
+  emailConsent Boolean @default(false)
+  givenName    String?  @db.VarChar(255)
+  familyName   String?  @db.VarChar(255)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  submittedArticles Article[]          @relation("SubmittedArticles")
-  reviewAssignments ReviewAssignment[] @relation("ReviewerAssignments")
-  editorialLogs     EditorialLog[]
+  submittedArticles   Article[]            @relation("SubmittedArticles")
+  reviewAssignments   ReviewAssignment[]   @relation("ReviewerAssignments")
+  editorialLogs       EditorialLog[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  userId    String
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model JournalConfig {
@@ -60,7 +78,7 @@ model Issue {
   year         Int
   title        String    @db.VarChar(500)
   description  String?   @db.Text
-  coverImage   String    @default("/images/peuradeun/journal-cover.jpg") @db.VarChar(500)
+  coverImage   String    @default("/uploads/synced/theme/journal-cover.webp") @db.VarChar(500)
   publishedAt  DateTime?
   isPublished  Boolean   @default(false)
   isCurrent    Boolean   @default(false)

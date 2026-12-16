@@ -18,10 +18,7 @@ const MAX_STREAM_CACHE_BYTES = 25 * 1024 * 1024;
 const NOINDEX_HEADER_VALUE = "noindex, nofollow, noarchive, nosnippet";
 
 function getAllowedUpstreamHosts(): Set<string> {
-  const hosts = new Set([
-    "www.journal.scadindependent.org",
-    "journal.scadindependent.org",
-  ]);
+  const hosts = new Set(["journal.scadindependent.org"]);
   const envUp = process.env.UPSTREAM_BASE_URL;
   if (envUp) {
     try {
@@ -36,6 +33,9 @@ function getAllowedUpstreamHosts(): Set<string> {
 function validateUpstreamPdfUrl(raw: string): string | null {
   try {
     const parsed = new URL(raw);
+    if (parsed.hostname.toLowerCase() === "www.journal.scadindependent.org") {
+      parsed.hostname = "journal.scadindependent.org";
+    }
     const host = parsed.hostname.toLowerCase();
     const isLocalMock = host === "localhost" || host === "127.0.0.1";
     if (parsed.protocol !== "https:" && !(isLocalMock && parsed.protocol === "http:")) {

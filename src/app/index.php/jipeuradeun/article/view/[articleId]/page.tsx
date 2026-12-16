@@ -15,7 +15,7 @@ async function findArticleByIdOrSource(rawId: string) {
   const num = Number(rawId);
   if (!Number.isInteger(num) || num <= 0) return null;
   return prisma.article.findFirst({
-    where: { OR: [{ id: num }, { sourceId: num }] },
+    where: { OR: [{ id: num }, { sourceId: num }, { upstreamId: rawId }] },
     include: {
       authors: { orderBy: { order: "asc" } },
       issue: true,

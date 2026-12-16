@@ -8,6 +8,7 @@ export type OjsEmailType =
   | "REVIEWER_INVITATION"
   | "EDITORIAL_DECISION"
   | "ARTICLE_PUBLISHED"
+  | "PASSWORD_RESET"
   | "TEST_EMAIL";
 
 export interface EmailAuthorTarget {
@@ -652,6 +653,56 @@ export async function sendArticlePublishedEmail(opts: {
     type: "ARTICLE_PUBLISHED",
     articleId: opts.articleId,
     to: opts.authors.map((a) => a.email),
+    subject,
+    text,
+    html,
+  });
+}
+
+export async function sendPasswordResetEmail(opts: {
+  to: string;
+  fullName: string;
+  resetUrl: string;
+  expiresMinutes: number;
+}) {
+  const homeUrl = getJournalHomeUrl();
+  const subject = "Password Reset Request — Jurnal Ilmiah Peuradeun (JIP)";
+  const text = [
+    `Dear ${opts.fullName},`,
+    "",
+    "We received a request to reset the password for your Jurnal Ilmiah Peuradeun (JIP) account.",
+    `Please use the single-use link below within ${opts.expiresMinutes} minutes to set a new password:`,
+    "",
+    opts.resetUrl,
+    "",
+    "If you did not request this password reset, you can safely ignore this message.",
+    "",
+    "Yours sincerely,",
+    "Editorial Team",
+    "Jurnal Ilmiah Peuradeun (JIP)",
+    homeUrl,
+  ].join("\n");
+
+  const html = renderOjsEmailHtml({
+    badge: "Account Security",
+    heading: "Reset Your Password",
+    bodyParagraphsHtml: [
+      `<p>Dear <strong>${escapeHtml(opts.fullName)}</strong>,</p>`,
+      `<p>We received a request to reset the password for your <strong>Jurnal Ilmiah Peuradeun (JIP)</strong> account.</p>`,
+      `<p>Use the button below within <strong>${opts.expiresMinutes} minutes</strong>. For your security, this link can only be used once.</p>`,
+      `<p style="font-size:12.5px;color:#5d5f73;word-break:break-all;">Direct link: <a href="${escapeHtml(
+        opts.resetUrl
+      )}" style="color:#0f14b6;">${escapeHtml(opts.resetUrl)}</a></p>`,
+      `<p>If you did not request a password reset, please disregard this email.</p>`,
+    ],
+    ctaLabel: "Reset Password",
+    ctaUrl: opts.resetUrl,
+  });
+
+  return sendAndLogEmail({
+    type: "PASSWORD_RESET",
+    articleId: null,
+    to: [opts.to],
     subject,
     text,
     html,

@@ -33,31 +33,53 @@ export const loginSchema = z.object({
   message: "Email or username is required.",
 });
 
-export const registerSchema = z.object({
-  fullName: z.string().trim().min(2, "Full name is required.").max(200),
-  username: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9._-]{3,50}$/, "Username must be 3-50 alphanumeric characters (._-).")
-    .optional()
-    .or(z.literal("")),
+export const registerSchema = z
+  .object({
+    givenName: z.string().trim().min(1, "Given Name is required.").max(120),
+    familyName: z.string().trim().max(120).optional().default(""),
+    affiliation: z.string().trim().min(1, "Affiliation is required.").max(500),
+    country: z.string().trim().min(2, "Country is required.").max(100),
+    email: z.string().trim().toLowerCase().email("Valid email address is required.").max(191),
+    username: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[a-z0-9._-]{3,32}$/,
+        "Username must be 3-32 characters containing only lowercase letters, numbers, '.', '_', or '-'."
+      ),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(128),
+    repeatPassword: z.string().min(1, "Repeat password is required.").max(128),
+    privacyConsent: z
+      .boolean()
+      .refine((v) => v === true, "You must agree to the privacy statement."),
+    emailConsent: z.boolean().optional().default(false),
+  })
+  .refine((d) => d.password === d.repeatPassword, {
+    message: "The passwords entered do not match.",
+    path: ["repeatPassword"],
+  });
+
+export const lostPasswordRequestSchema = z.object({
   email: z.string().trim().toLowerCase().email("Valid email address is required.").max(191),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters.")
-    .max(128),
-  affiliation: z.string().trim().max(500).optional().nullable(),
-  country: z.string().trim().min(2).max(100).default("Indonesia"),
-  orcid: z
-    .string()
-    .trim()
-    .regex(/^(\d{4}-\d{4}-\d{4}-\d{3}[\dX]|https:\/\/orcid\.org\/\d{4}-\d{4}-\d{4}-\d{3}[\dX])$/, "Invalid ORCID iD format.")
-    .optional()
-    .nullable()
-    .or(z.literal("")),
-  role: z.enum(["AUTHOR", "REVIEWER", "READER"]).default("AUTHOR"),
 });
+
+export const lostPasswordResetSchema = z
+  .object({
+    token: z.string().trim().min(32, "Invalid reset token.").max(200),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(128),
+    repeatPassword: z.string().min(1, "Repeat password is required.").max(128),
+  })
+  .refine((d) => d.password === d.repeatPassword, {
+    message: "The passwords entered do not match.",
+    path: ["repeatPassword"],
+  });
 
 const authorInputSchema = z.object({
   fullName: z.string().trim().min(1).max(200),

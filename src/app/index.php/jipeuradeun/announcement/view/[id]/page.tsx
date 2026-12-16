@@ -59,14 +59,16 @@ export default async function AnnouncementDetailPage({
           </ol>
         </nav>
 
-        <h1 className="jip-page-banner">{ann.title}</h1>
-        <div className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-[#eceefc] px-3 py-1 font-display text-xs font-bold text-[#0f14b6]">
-          <Calendar size={13} className="text-[#c9a227]" />
-          <span>{new Date(ann.publishedAt).toISOString().slice(0, 10)}</span>
+        <h1>{ann.title}</h1>
+        <div className="obj_announcement_summary" style={{ padding: "0 0 16px" }}>
+          <div className="date">
+            <Calendar size={14} className="text-[#112db5]" aria-hidden="true" />
+            <span>{new Date(ann.publishedAt).toISOString().slice(0, 10)}</span>
+          </div>
         </div>
 
         <article
-          className="jip-static-html rounded-2xl border border-[#e4e2ec] bg-white p-6 text-sm leading-relaxed text-[#1d1d2b]"
+          className="jip-static-html"
           dangerouslySetInnerHTML={{ __html: sanitizeEditorialHtml(ann.contentHtml) }}
         />
       </div>

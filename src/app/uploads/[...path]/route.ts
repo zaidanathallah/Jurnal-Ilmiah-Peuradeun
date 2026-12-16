@@ -13,6 +13,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".png": "image/png",
   ".gif": "image/gif",
+  ".svg": "image/svg+xml",
 };
 
 export async function GET(

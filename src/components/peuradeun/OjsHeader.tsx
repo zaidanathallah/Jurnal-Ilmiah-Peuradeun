@@ -96,9 +96,9 @@ export function OjsHeader({ session }: OjsHeaderProps) {
           <div className="pkp_site_name relative">
             <Link href={BASE_PATH} className="is_img block">
               <picture>
-                <source media="(max-width: 767px)" srcSet="/images/peuradeun/header-mobile.jpg" />
+                <source media="(max-width: 767px)" srcSet="/uploads/synced/theme/header-mobile.webp" />
                 <img
-                  src="/images/peuradeun/header-banner.jpg"
+                  src="/uploads/synced/theme/header-banner.webp"
                   width={2400}
                   height={360}
                   alt="Header Jurnal Ilmiah Peuradeun — The Indonesian Journal of the Social Sciences"

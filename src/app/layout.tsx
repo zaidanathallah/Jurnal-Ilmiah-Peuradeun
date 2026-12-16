@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   description:
     "Jurnal Ilmiah Peuradeun (JIP), the Indonesian Journal of the Social Sciences — Peer-reviewed open access journal (Sinta 1, Scopus, Web of Science) published by SCAD Independent.",
   icons: {
-    icon: "/images/peuradeun/favicon.png",
+    icon: "/uploads/synced/theme/favicon.webp",
   },
   other: {
     generator: "Open Journal Systems 3.4.0.9",

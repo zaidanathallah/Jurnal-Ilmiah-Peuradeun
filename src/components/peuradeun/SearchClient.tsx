@@ -3,47 +3,73 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search as SearchIcon, Filter, RotateCcw } from "lucide-react";
+import { Search } from "lucide-react";
 import { BASE_PATH } from "@/lib/ojs-constants";
 import { ArticleSummaryCard, type ArticleSummaryData } from "./ArticleSummaryCard";
 
-interface SearchClientProps {
-  initialQ: string;
-  initialAuthor: string;
-  initialAfter: string;
-  initialBefore: string;
-  results: ArticleSummaryData[];
-}
+const YEARS = Array.from({ length: 13 }, (_, idx) => String(2014 + idx));
+const MONTHS = [
+  { value: "1", label: "Jan" },
+  { value: "2", label: "Feb" },
+  { value: "3", label: "Mar" },
+  { value: "4", label: "Apr" },
+  { value: "5", label: "May" },
+  { value: "6", label: "Jun" },
+  { value: "7", label: "Jul" },
+  { value: "8", label: "Aug" },
+  { value: "9", label: "Sep" },
+  { value: "10", label: "Oct" },
+  { value: "11", label: "Nov" },
+  { value: "12", label: "Dec" },
+];
+const DAYS = Array.from({ length: 31 }, (_, idx) => String(idx + 1));
 
 export function SearchClient({
   initialQ,
   initialAuthor,
-  initialAfter,
-  initialBefore,
+  initialFromYear,
+  initialFromMonth,
+  initialFromDay,
+  initialToYear,
+  initialToMonth,
+  initialToDay,
+  hasFilter,
   results,
-}: SearchClientProps) {
+}: {
+  initialQ: string;
+  initialAuthor: string;
+  initialFromYear: string;
+  initialFromMonth: string;
+  initialFromDay: string;
+  initialToYear: string;
+  initialToMonth: string;
+  initialToDay: string;
+  hasFilter: boolean;
+  results: ArticleSummaryData[];
+}) {
   const router = useRouter();
-  const [q, setQ] = useState(initialQ);
-  const [author, setAuthor] = useState(initialAuthor);
-  const [after, setAfter] = useState(initialAfter);
-  const [before, setBefore] = useState(initialBefore);
+  const [query, setQuery] = useState(initialQ);
+  const [authors, setAuthors] = useState(initialAuthor);
+  const [dateFromYear, setDateFromYear] = useState(initialFromYear);
+  const [dateFromMonth, setDateFromMonth] = useState(initialFromMonth);
+  const [dateFromDay, setDateFromDay] = useState(initialFromDay);
+  const [dateToYear, setDateToYear] = useState(initialToYear);
+  const [dateToMonth, setDateToMonth] = useState(initialToMonth);
+  const [dateToDay, setDateToDay] = useState(initialToDay);
 
-  function handleSubmit(e: React.FormEvent) {
+  function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     const params = new URLSearchParams();
-    if (q.trim()) params.set("q", q.trim());
-    if (author.trim()) params.set("author", author.trim());
-    if (after) params.set("after", after);
-    if (before) params.set("before", before);
-    router.push(`${BASE_PATH}/search?${params.toString()}`);
-  }
-
-  function handleReset() {
-    setQ("");
-    setAuthor("");
-    setAfter("");
-    setBefore("");
-    router.push(`${BASE_PATH}/search`);
+    if (query.trim()) params.set("query", query.trim());
+    if (authors.trim()) params.set("authors", authors.trim());
+    if (dateFromYear) params.set("dateFromYear", dateFromYear);
+    if (dateFromMonth) params.set("dateFromMonth", dateFromMonth);
+    if (dateFromDay) params.set("dateFromDay", dateFromDay);
+    if (dateToYear) params.set("dateToYear", dateToYear);
+    if (dateToMonth) params.set("dateToMonth", dateToMonth);
+    if (dateToDay) params.set("dateToDay", dateToDay);
+    const qs = params.toString();
+    router.push(qs ? `${BASE_PATH}/search?${qs}` : `${BASE_PATH}/search`);
   }
 
   return (
@@ -60,101 +86,187 @@ export function SearchClient({
         </ol>
       </nav>
 
-      <h1 className="jip-page-banner">Search</h1>
+      <h1>Search</h1>
 
-      <form onSubmit={handleSubmit} className="space-y-4 mb-6">
-        <div className="flex gap-2">
+      <form className="cmp_form" onSubmit={handleSearch} role="form">
+        <div className="search_input">
+          <label className="pkp_screen_reader" htmlFor="query">
+            Search articles for
+          </label>
           <input
             type="text"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search by title, abstract, keywords, affiliation, DOI, or full text..."
-            className="flex-1 rounded-xl border border-[#dcdde6] bg-white px-4 py-2.5 text-[14px] text-[#1d1d2b] focus:border-[#0f14b6] focus:outline-none"
+            id="query"
+            name="query"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="query"
+            placeholder="Search"
           />
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0f14b6] px-5 py-2.5 font-display text-[13px] font-bold text-white hover:bg-[#c9a227] hover:text-[#221864] transition-colors"
-          >
-            <SearchIcon size={15} />
-            <span>Search</span>
-          </button>
         </div>
 
-        <fieldset className="rounded-xl border border-[#e4e2ec] bg-[#f7f7fd] p-4">
-          <legend className="inline-flex items-center gap-1.5 px-2 font-display text-[11px] font-bold uppercase tracking-wider text-[#0f14b6]">
-            <Filter size={12} className="text-[#c9a227]" />
-            <span>Advanced Filters</span>
-          </legend>
+        <fieldset className="search_advanced">
+          <legend>Advanced filters</legend>
+          <div className="search_advanced-grid">
+            <div className="date_range">
+              <div className="from">
+                <fieldset>
+                  <legend>Published After</legend>
+                  <div className="fields-row">
+                    <label htmlFor="dateFromYear">Year</label>
+                    <select
+                      id="dateFromYear"
+                      name="dateFromYear"
+                      data-part="Year"
+                      value={dateFromYear}
+                      onChange={(e) => setDateFromYear(e.target.value)}
+                    >
+                      <option value=""></option>
+                      {YEARS.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-1">
-            <div>
-              <label className="block font-display text-[11.5px] font-semibold text-[#5d5f73] mb-1">
-                By Author
+                    <label htmlFor="dateFromMonth">Month</label>
+                    <select
+                      id="dateFromMonth"
+                      name="dateFromMonth"
+                      data-part="Month"
+                      value={dateFromMonth}
+                      onChange={(e) => setDateFromMonth(e.target.value)}
+                    >
+                      <option value=""></option>
+                      {MONTHS.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label htmlFor="dateFromDay">Day</label>
+                    <select
+                      id="dateFromDay"
+                      name="dateFromDay"
+                      data-part="Day"
+                      value={dateFromDay}
+                      onChange={(e) => setDateFromDay(e.target.value)}
+                    >
+                      <option value=""></option>
+                      {DAYS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div className="to">
+                <fieldset>
+                  <legend>Published Before</legend>
+                  <div className="fields-row">
+                    <label htmlFor="dateToYear">Year</label>
+                    <select
+                      id="dateToYear"
+                      name="dateToYear"
+                      data-part="Year"
+                      value={dateToYear}
+                      onChange={(e) => setDateToYear(e.target.value)}
+                    >
+                      <option value=""></option>
+                      {YEARS.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label htmlFor="dateToMonth">Month</label>
+                    <select
+                      id="dateToMonth"
+                      name="dateToMonth"
+                      data-part="Month"
+                      value={dateToMonth}
+                      onChange={(e) => setDateToMonth(e.target.value)}
+                    >
+                      <option value=""></option>
+                      {MONTHS.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label htmlFor="dateToDay">Day</label>
+                    <select
+                      id="dateToDay"
+                      name="dateToDay"
+                      data-part="Day"
+                      value={dateToDay}
+                      onChange={(e) => setDateToDay(e.target.value)}
+                    >
+                      <option value=""></option>
+                      {DAYS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </fieldset>
+              </div>
+            </div>
+
+            <div className="author-filter">
+              <label htmlFor="authors">
+                <span className="label">By Author</span>
               </label>
               <input
                 type="text"
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-                placeholder="Author name..."
-                className="w-full rounded-lg border border-[#dcdde6] bg-white px-3 py-1.5 text-[13px]"
+                id="authors"
+                name="authors"
+                value={authors}
+                onChange={(e) => setAuthors(e.target.value)}
               />
             </div>
-            <div>
-              <label className="block font-display text-[11.5px] font-semibold text-[#5d5f73] mb-1">
-                Published After
-              </label>
-              <input
-                type="date"
-                value={after}
-                onChange={(e) => setAfter(e.target.value)}
-                className="w-full rounded-lg border border-[#dcdde6] bg-white px-3 py-1.5 text-[13px]"
-              />
-            </div>
-            <div>
-              <label className="block font-display text-[11.5px] font-semibold text-[#5d5f73] mb-1">
-                Published Before
-              </label>
-              <input
-                type="date"
-                value={before}
-                onChange={(e) => setBefore(e.target.value)}
-                className="w-full rounded-lg border border-[#dcdde6] bg-white px-3 py-1.5 text-[13px]"
-              />
-            </div>
-          </div>
-
-          <div className="mt-3 flex justify-end">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#dcdde6] bg-white px-3 py-1 font-display text-[11.5px] font-semibold text-[#5d5f73] hover:text-[#0f14b6]"
-            >
-              <RotateCcw size={12} />
-              <span>Reset Filters</span>
-            </button>
           </div>
         </fieldset>
+
+        <div className="submit">
+          <button className="submit" type="submit">
+            <span className="jip-search-addon" aria-hidden="true">
+              <Search size={14} strokeWidth={2.2} />
+            </span>
+            <span>Search</span>
+          </button>
+        </div>
       </form>
 
-      <div className="space-y-3">
-        <div className="font-display text-[12px] font-bold uppercase tracking-wider text-[#5d5f73]">
-          {results.length} {results.length === 1 ? "Result" : "Results"} Found
-        </div>
+      <h2 className="pkp_screen_reader">Search Results</h2>
 
-        {results.length === 0 ? (
-          <div className="rounded-xl border border-[#e4e2ec] bg-[#f7f7fd] p-6 text-center text-[#5d5f73]">
-            No Results
-          </div>
-        ) : (
-          <ul className="cmp_article_list">
+      {hasFilter ? (
+        results.length > 0 ? (
+          <ul className="search_results space-y-2.5 mt-6">
             {results.map((article) => (
               <li key={article.id}>
                 <ArticleSummaryCard article={article} />
               </li>
             ))}
           </ul>
-        )}
-      </div>
+        ) : (
+          <span role="status">
+            <div className="cmp_notification notice">No Results</div>
+          </span>
+        )
+      ) : (
+        <span role="status">
+          <div className="cmp_notification notice">
+            Enter keywords, author name, DOI, or publication date range to search articles.
+          </div>
+        </span>
+      )}
     </div>
   );
 }

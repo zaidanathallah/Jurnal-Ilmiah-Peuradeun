@@ -12,7 +12,7 @@ import { BASE_PATH } from "./ojs-constants";
 dns.setDefaultResultOrder("ipv4first");
 
 const MAX_SYNC_LOGS = 300;
-const POLITE_DELAY_MS = 750;
+const POLITE_DELAY_MS = 1750;
 const CONCURRENCY_LIMIT = 1;
 const LOCK_STALE_MS = 15 * 60 * 1000;
 const MAX_COVER_RAW_BYTES = 5 * 1024 * 1024;
@@ -44,8 +44,8 @@ function normalizeUpstreamPdfUrl(raw: string | null | undefined): string | null 
   if (url.startsWith("http://journal.scadindependent.org") || url.startsWith("http://www.journal.scadindependent.org")) {
     url = url.replace("http://", "https://");
   }
-  if (url.startsWith("https://journal.scadindependent.org/")) {
-    url = url.replace("https://journal.scadindependent.org/", "https://www.journal.scadindependent.org/");
+  if (url.startsWith("https://www.journal.scadindependent.org/")) {
+    url = url.replace("https://www.journal.scadindependent.org/", "https://journal.scadindependent.org/");
   }
   return url.slice(0, 490);
 }
@@ -791,7 +791,7 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
           syncedCoverPath ||
           (existing.coverImage && !/^https?:\/\//i.test(existing.coverImage)
             ? existing.coverImage
-            : "/images/peuradeun/journal-cover.jpg");
+            : "/uploads/synced/theme/journal-cover.webp");
         const updated = await prisma.issue.update({
           where: { id: existing.id },
           data: {
@@ -823,7 +823,7 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
             year: iss.year,
             title: iss.title,
             description: iss.description,
-            coverImage: syncedCoverPath || "/images/peuradeun/journal-cover.jpg",
+            coverImage: syncedCoverPath || "/uploads/synced/theme/journal-cover.webp",
             publishedAt: iss.publishedAt,
             isPublished: true,
             isCurrent,
@@ -880,8 +880,9 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
       )
     );
 
+    let abortedRateLimit = false;
     await mapConcurrent(articleTasks, CONCURRENCY_LIMIT, async (task) => {
-      if (!task.localIssueId) return;
+      if (!task.localIssueId || abortedRateLimit) return;
       try {
         const existingArt = await prisma.article.findFirst({
           where: {
@@ -895,6 +896,19 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
 
         // STRICT NON-DESTRUCTIVE GUARD: never overwrite LOCAL submissions
         if (existingArt && existingArt.sourceOrigin === "LOCAL") {
+          return;
+        }
+
+        // POLITE ANTI BAR-BAR GUARD: in INCREMENTAL mode, skip already-complete UPSTREAM articles
+        if (
+          mode === "INCREMENTAL" &&
+          existingArt &&
+          existingArt.sourceOrigin === "UPSTREAM" &&
+          existingArt.abstract &&
+          existingArt.abstract.length > 20 &&
+          existingArt.galleys.length > 0 &&
+          existingArt.lastSyncedAt
+        ) {
           return;
         }
 
@@ -1036,10 +1050,11 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
           }
         }
       } catch (err) {
-        // Continue resiliently to remaining articles on single article failure
-        partialErrors.push(
-          `Art(${task.art.upstreamArticleId}): ${formatDetailedNetworkError(err, task.art.url)}`
-        );
+        const diag = formatDetailedNetworkError(err, task.art.url);
+        partialErrors.push(`Art(${task.art.upstreamArticleId}): ${diag}`);
+        if (/HTTP (429|503)\b/i.test(diag)) {
+          abortedRateLimit = true;
+        }
       }
     });
 

@@ -81,106 +81,106 @@ export interface IndexerBadge {
 export const INDEXED_BY_LIST: IndexerBadge[] = [
   {
     name: "Web of Science-ESCI",
-    image: "/images/peuradeun/idx-wos.jpg",
+    image: "/uploads/synced/theme/idx-wos.webp",
     url: "https://mjl.clarivate.com/search-results?issn=2338-8617&hide_exact_match_fl=true&utm_source=mjl&utm_medium=share-by-link&utm_campaign=search-results-share-these-results",
   },
   {
     name: "Scopus",
-    image: "/images/peuradeun/idx-scopus.png",
+    image: "/uploads/synced/theme/idx-scopus.webp",
     url: "https://www.scopus.com/sourceid/21101176849",
   },
   {
     name: "Sinta",
-    image: "/images/peuradeun/idx-sinta.png",
+    image: "/uploads/synced/theme/idx-sinta.webp",
     url: "https://sinta.kemdiktisaintek.go.id/journals/profile/1038",
   },
   {
     name: "Index Copernicus International",
-    image: "/images/peuradeun/idx-copernicus.png",
+    image: "/uploads/synced/theme/idx-copernicus.webp",
     url: "https://journals.indexcopernicus.com/search/journal/issue?issueId=all&journalId=31386",
   },
   {
     name: "ERIH PLUS",
-    image: "/images/peuradeun/idx-erihplus.png",
+    image: "/uploads/synced/theme/idx-erihplus.webp",
     url: "https://kanalregister.hkdir.no/publiseringskanaler/erihplus/periodical/info?id=498317",
   },
   {
     name: "Scilit",
-    image: "/images/peuradeun/idx-scilit.png",
+    image: "/uploads/synced/theme/idx-scilit.webp",
     url: "https://www.scilit.net/wcg/container_group/31110",
   },
   {
     name: "BASE",
-    image: "/images/peuradeun/idx-base.png",
+    image: "/uploads/synced/theme/idx-base.webp",
     url: "https://www.base-search.net/Search/Results?q=dccoll%3Aftjscadindepende&refid=dclink",
   },
   {
     name: "OAJI",
-    image: "/images/peuradeun/idx-oaji.jpg",
+    image: "/uploads/synced/theme/idx-oaji.webp",
     url: "https://oaji.net/journal-detail.html?number=745",
   },
   {
     name: "EUROPUB",
-    image: "/images/peuradeun/idx-europub.svg",
+    image: "/uploads/synced/theme/idx-europub.svg",
     url: "https://europub.co.uk/journals/jurnal-ilmiah-peuradeun-J-29077",
   },
   {
     name: "Dimensions Index",
-    image: "/images/peuradeun/idx-dimensions.png",
+    image: "/uploads/synced/theme/idx-dimensions.webp",
     url: "https://app.dimensions.ai/discover/publication?search_mode=content&search_text=peuradeun&search_type=kws&search_field=full_search",
   },
   {
     name: "ROAD",
-    image: "/images/peuradeun/idx-road.png",
+    image: "/uploads/synced/theme/idx-road.webp",
     url: "https://road.issn.org/issn/2443-2067#.WWeoWIiGPIU",
   },
   {
     name: "One Search",
-    image: "/images/peuradeun/idx-onesearch.png",
+    image: "/uploads/synced/theme/idx-onesearch.webp",
     url: "https://onesearch.id/Search/Results?filter%5b%5d=repoId:IOS3979",
   },
   {
     name: "Sherpa Romeo",
-    image: "/images/peuradeun/idx-sherpa.jpg",
+    image: "/uploads/synced/theme/idx-sherpa.webp",
     url: "https://openpolicyfinder.jisc.ac.uk/publication/37275",
   },
   {
     name: "Crossref",
-    image: "/images/peuradeun/idx-crossref.svg",
+    image: "/uploads/synced/theme/idx-crossref.svg",
     url: "https://search.crossref.org/?q=+2443-2067&from_ui=yes",
   },
   {
     name: "Google Scholar",
-    image: "/images/peuradeun/idx-scholar.jpg",
+    image: "/uploads/synced/theme/idx-scholar.webp",
     url: "https://scholar.google.co.id/citations?user=dPKTQQwAAAAJ&hl=id",
   },
   {
     name: "AskBisht",
-    image: "/images/peuradeun/idx-askbisht.png",
+    image: "/uploads/synced/theme/idx-askbisht.webp",
     url: "https://askbisht.com/journals/jurnal-ilmiah-peuradeun",
   },
   {
     name: "Scite",
-    image: "/images/peuradeun/idx-scite.svg",
+    image: "/uploads/synced/theme/idx-scite.svg",
     url: "https://scite.ai/journals/jurnal-ilmiah-peuradeun-LGb5",
   },
   {
     name: "MOST Wiedzy",
-    image: "/images/peuradeun/idx-mostwiedzy.svg",
+    image: "/uploads/synced/theme/idx-mostwiedzy.svg",
     url: "https://mostwiedzy.pl/en/magazine/jurnal-ilmiah-peuradeun,47510-1",
   },
   {
     name: "Garuda",
-    image: "/images/peuradeun/idx-garuda.png",
+    image: "/uploads/synced/theme/idx-garuda.webp",
     url: "https://garuda.kemdiktisaintek.go.id/journal/view/10366",
   },
 ];
 
 export const TOOL_RECOMMENDATIONS = [
-  { name: "Mendeley", image: "/images/peuradeun/tool-mendeley.png", url: "https://www.mendeley.com/" },
-  { name: "Grammarly", image: "/images/peuradeun/tool-grammarly.png", url: "https://www.grammarly.com/" },
-  { name: "QuillBot", image: "/images/peuradeun/tool-quillbot.png", url: "https://quillbot.com/" },
-  { name: "Turnitin", image: "/images/peuradeun/tool-turnitin.jpg", url: "https://www.turnitin.com/" },
+  { name: "Mendeley", image: "/uploads/synced/theme/tool-mendeley.webp", url: "https://www.mendeley.com/" },
+  { name: "Grammarly", image: "/uploads/synced/theme/tool-grammarly.webp", url: "https://www.grammarly.com/" },
+  { name: "QuillBot", image: "/uploads/synced/theme/tool-quillbot.webp", url: "https://quillbot.com/" },
+  { name: "Turnitin", image: "/uploads/synced/theme/tool-turnitin.webp", url: "https://www.turnitin.com/" },
 ];
 
 export const SUBMISSION_CHECKLIST = [

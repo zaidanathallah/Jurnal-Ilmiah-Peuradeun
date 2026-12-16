@@ -33,7 +33,7 @@ html {
 body {
   margin: 0;
   background-color: #e6e6fa;
-  background-image: url("/images/peuradeun/body-bg.png");
+  background-image: url("/uploads/synced/theme/body-bg.webp");
   color: rgba(0, 0, 0, 0.87);
   font-family: var(--jip-f-body);
   font-size: 14px;
@@ -1181,4 +1181,582 @@ a {
 .block_web_feed ul li a {
   display: inline-block;
   line-height: 0;
+}
+
+
+/* ===== Exact OJS 3 Classic Pages, Forms, Search, Announcements & PDF.js Header View ===== */
+.pkp_structure_main .page > h1 {
+  margin: 0 0 20px;
+  font-family: var(--jip-f-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30px;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+.pkp_structure_main .page > p {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 22px;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+.pkp_screen_reader {
+  clip: rect(1px, 1px, 1px, 1px);
+  position: absolute !important;
+  left: -2000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.cmp_button,
+.cmp_form .buttons button,
+.page_lost_password .buttons button,
+.page_search .submit button {
+  display: inline-block;
+  padding: 0 14px;
+  height: 30px;
+  background: #eeeeee;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  border-top-color: #bbbbbb;
+  border-radius: 3px;
+  box-shadow: inset 0 -14px 14px rgba(0, 0, 0, 0.1);
+  font-family: var(--jip-f-display);
+  font-size: 13px;
+  line-height: 28px;
+  font-weight: 700;
+  color: #4b7d92;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cmp_button:hover,
+.cmp_form .buttons button:hover,
+.page_lost_password .buttons button:hover,
+.page_search .submit button:hover,
+.cmp_form .buttons button:focus,
+.page_search .submit button:focus {
+  box-shadow: inset 0 14px 14px rgba(0, 0, 0, 0.1);
+}
+
+.cmp_button:disabled,
+.cmp_form .buttons button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.cmp_form fieldset {
+  margin: 0 0 20px;
+  padding: 0;
+  border: none;
+}
+
+.cmp_form legend {
+  margin-bottom: 10px;
+  font-family: var(--jip-f-display);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+.cmp_form .fields > div {
+  position: relative;
+  padding-bottom: 24px;
+}
+
+.cmp_form label {
+  display: block;
+  cursor: pointer;
+}
+
+.cmp_form .label {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--jip-f-body);
+  font-size: 13px;
+  font-weight: 400;
+  font-style: italic;
+  color: rgba(0, 0, 0, 0.78);
+}
+
+.cmp_form .label .required {
+  color: #d00a0a;
+  font-style: normal;
+  margin-left: 2px;
+}
+
+.cmp_form input[type="text"],
+.cmp_form input[type="email"],
+.cmp_form input[type="password"],
+.cmp_form input[type="url"],
+.cmp_form input[type="tel"],
+.cmp_form select,
+.cmp_form textarea {
+  padding: 0 8px;
+  width: 100%;
+  height: 28px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  border-radius: 3px;
+  font-family: var(--jip-f-body);
+  font-size: 13px;
+  line-height: 28px;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+@media (min-width: 480px) {
+  .cmp_form input[type="text"],
+  .cmp_form input[type="email"],
+  .cmp_form input[type="password"],
+  .cmp_form input[type="url"],
+  .cmp_form input[type="tel"],
+  .cmp_form select {
+    max-width: 280px;
+  }
+}
+
+.cmp_form label > input[type="checkbox"],
+.cmp_form label > input[type="radio"] {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.cmp_form .pkp_form_error {
+  margin: 0 0 16px;
+  border-radius: 3px;
+  padding: 8px 12px;
+  font-family: var(--jip-f-display);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 20px;
+  background: #ff4040;
+  color: #ffffff;
+}
+
+.cmp_form .pkp_form_success {
+  margin: 0 0 16px;
+  border-radius: 3px;
+  padding: 10px 14px;
+  border-left: 4px solid #00b24e;
+  background: #edf9f2;
+  color: #0d5e31;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+
+.cmp_form .buttons::before,
+.cmp_form .buttons::after {
+  content: " ";
+  display: table;
+}
+
+.cmp_form .buttons::after {
+  clear: both;
+}
+
+.cmp_form .buttons a {
+  font-family: var(--jip-f-display);
+  font-size: 13px;
+  line-height: 30px;
+  color: #008080;
+  text-decoration: underline;
+  margin-left: 14px;
+}
+
+.cmp_form .buttons a:hover {
+  color: #0f14b6;
+}
+
+/* Login Page (.page_login) */
+.page_login .login {
+  margin-bottom: 0;
+  max-width: 240px;
+}
+
+.page_login .login input[type="text"],
+.page_login .login input[type="password"] {
+  width: 100%;
+  max-width: 100%;
+}
+
+.page_login .password a {
+  display: inline-block;
+  margin-top: 6px;
+  font-family: var(--jip-f-body);
+  font-size: 13px;
+  font-style: normal;
+  color: #008080;
+  text-decoration: underline;
+}
+
+.page_login .remember {
+  padding-bottom: 18px !important;
+}
+
+.page_login .remember label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.page_login .remember .label {
+  display: inline;
+  margin-bottom: 0;
+  font-style: normal;
+}
+
+.page_login .buttons button {
+  float: right;
+}
+
+.page_login .buttons a {
+  float: right;
+  margin-right: 14px;
+  margin-left: 0;
+}
+
+/* Lost Password Page (.page_lost_password) */
+.page_lost_password .lost_password {
+  margin-bottom: 0;
+  max-width: 240px;
+}
+
+.page_lost_password .lost_password input[type="email"],
+.page_lost_password .lost_password input[type="password"] {
+  width: 100%;
+  max-width: 100%;
+}
+
+.page_lost_password .buttons button {
+  float: right;
+}
+
+.page_lost_password .buttons a {
+  float: right;
+  margin-right: 14px;
+  margin-left: 0;
+}
+
+/* Register Page (.page_register) */
+.page_register .consent {
+  margin-bottom: 14px;
+}
+
+.page_register .consent .fields > div {
+  padding-bottom: 12px;
+}
+
+.page_register .consent label {
+  font-family: var(--jip-f-body);
+  font-size: 13.5px;
+  line-height: 20px;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+.page_register .consent a {
+  color: #008080;
+  text-decoration: underline;
+}
+
+/* Search Page (.page_search) */
+.page_search .search_input {
+  padding-bottom: 16px !important;
+}
+
+.page_search .search_input .query {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 38px !important;
+  font-size: 18px !important;
+  line-height: 38px !important;
+  padding: 0 10px;
+}
+
+.page_search .search_advanced {
+  border: 1px solid #dddddd !important;
+  padding: 0 20px 20px !important;
+  margin: 10px 0 18px !important;
+}
+
+.page_search .search_advanced > legend {
+  padding: 10px 16px;
+  margin: 0;
+  font-family: var(--jip-f-display);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+.page_search .search_advanced label {
+  font-size: 13.5px;
+  font-style: normal;
+}
+
+.page_search .date_range legend {
+  padding: 0;
+  margin: 12px 0 8px;
+  font-family: var(--jip-f-body);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.page_search .date_range label {
+  clip: rect(1px, 1px, 1px, 1px);
+  position: absolute !important;
+  left: -2000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.page_search .date_range .fields-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.page_search .date_range select[data-part="Year"] {
+  width: 82px !important;
+  max-width: 82px !important;
+}
+
+.page_search .date_range select[data-part="Month"] {
+  width: 128px !important;
+  max-width: 128px !important;
+}
+
+.page_search .date_range select[data-part="Day"] {
+  width: 58px !important;
+  max-width: 58px !important;
+}
+
+.page_search .author-filter label {
+  margin-top: 12px;
+}
+
+.page_search .author-filter .label {
+  font-style: normal;
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+@media (min-width: 768px) {
+  .page_search .search_advanced-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+}
+
+.page_search .submit {
+  text-align: right;
+  padding-bottom: 0 !important;
+}
+
+.page_search .submit button {
+  position: relative;
+  padding: 0 14px 0 44px;
+  border-left: none;
+}
+
+.page_search .submit button .jip-search-addon {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  border-top-left-radius: 3px;
+  border-bottom-left-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #4b7d92;
+  box-shadow: inset 0 -14px 14px rgba(0, 0, 0, 0.2);
+  color: #ffffff;
+}
+
+.page_search .submit button:hover .jip-search-addon,
+.page_search .submit button:focus .jip-search-addon {
+  background: #6298ae;
+  box-shadow: inset 0 14px 14px rgba(0, 0, 0, 0.2);
+}
+
+.cmp_notification {
+  display: block;
+  width: 100%;
+  padding: 20px;
+  margin: 24px 0;
+  background: #ffffff;
+  border-top: 1px solid #dddddd;
+  border-right: 1px solid #dddddd;
+  border-bottom: 1px solid #dddddd;
+  border-left: 5px solid #4b7d92;
+  font-size: 14px;
+  line-height: 20px;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+/* Announcements List (.cmp_announcements) */
+.cmp_announcements {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cmp_announcements > li {
+  padding: 24px 0;
+  border-bottom: 1px solid #dddddd;
+}
+
+.cmp_announcements > li:last-child {
+  border-bottom: none;
+}
+
+.obj_announcement_summary h2,
+.obj_announcement_summary h3 {
+  margin: 0;
+  font-family: var(--jip-f-display);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  color: var(--jip-blue);
+}
+
+.obj_announcement_summary .date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-family: var(--jip-f-display);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 24px;
+  color: rgba(0, 0, 0, 0.54);
+}
+
+.obj_announcement_summary .summary {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 22px;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+.obj_announcement_summary .read_more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-family: var(--jip-f-display);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #4b7d92;
+  text-decoration: none;
+}
+
+.obj_announcement_summary .read_more:hover {
+  color: #6298ae;
+}
+
+/* Exact OJS 3 PDF.js Galley Header Bar (.header_view) */
+.header_view {
+  z-index: 20;
+  position: relative;
+  height: 30px;
+  background: #0f14b6;
+  color: #ffffff;
+  font-family: var(--jip-f-body);
+}
+
+.header_view a {
+  line-height: 30px;
+  text-decoration: none;
+}
+
+.header_view .return {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  color: #4b7d92;
+}
+
+.header_view .return:hover,
+.header_view .return:focus {
+  background: #6298ae;
+  color: #ffffff;
+}
+
+.header_view .title {
+  display: block;
+  padding-left: 40px;
+  padding-right: 40px;
+  max-width: 100%;
+  height: 30px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--jip-f-body);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 30px;
+  color: #ffffff;
+}
+
+.header_view .title:hover,
+.header_view .title:focus {
+  background: #0f14b6;
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.header_view .download {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #ffffff;
+  color: #4b7d92;
+  font-family: var(--jip-f-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.header_view .download:hover,
+.header_view .download:focus {
+  background: #6298ae;
+  color: #ffffff;
+}
+
+.header_view .download .label {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .header_view .title {
+    padding-right: 130px;
+  }
+  .header_view .download {
+    width: auto;
+    padding: 0 18px;
+  }
+  .header_view .download .label {
+    display: inline-block;
+  }
 }
