@@ -112,11 +112,12 @@ export function EmailLogsTab({
   const [testTo, setTestTo] = useState(defaultEmail || "author@uum.edu.my");
   const [loading, setLoading] = useState(true);
   const [sendingTest, setSendingTest] = useState(false);
+  const [deletingLogs, setDeletingLogs] = useState(false);
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/emails/logs?limit=60");
+      const res = await fetch("/api/email/logs?limit=60", { cache: "no-store" });
       const data = await res.json();
       if (res.ok) {
         setSmtp(data.smtp);
@@ -139,6 +140,7 @@ export function EmailLogsTab({
     try {
       const res = await fetch("/api/emails/test", {
         method: "POST",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ to: testTo }),
       });
@@ -158,6 +160,57 @@ export function EmailLogsTab({
       });
     } finally {
       setSendingTest(false);
+    }
+  }
+
+  async function handleDeleteSingleEmailLog(id: number) {
+    setDeletingLogs(true);
+    onFeedback(null);
+    try {
+      const res = await fetch(`/api/email/logs/${id}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal menghapus email log.");
+      setLogs((prev) => prev.filter((item) => item.id !== id));
+      setTotalCount((c) => Math.max(0, c - 1));
+      onFeedback({ type: "ok", msg: `Log email #${id} berhasil dihapus dari MySQL.` });
+    } catch (err) {
+      onFeedback({
+        type: "err",
+        msg: err instanceof Error ? err.message : "Gagal menghapus log email",
+      });
+    } finally {
+      setDeletingLogs(false);
+    }
+  }
+
+  async function handleDeleteAllEmailLogs() {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("Hapus seluruh riwayat Email Logs di MySQL?")
+    ) {
+      return;
+    }
+    setDeletingLogs(true);
+    onFeedback(null);
+    try {
+      const res = await fetch("/api/email/logs", { method: "DELETE", cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal menghapus seluruh email log.");
+      await loadLogs();
+      onFeedback({
+        type: "ok",
+        msg: `Sebanyak ${data.deletedCount} log email berhasil dihapus permanen dari MySQL.`,
+      });
+    } catch (err) {
+      onFeedback({
+        type: "err",
+        msg: err instanceof Error ? err.message : "Gagal menghapus log email",
+      });
+    } finally {
+      setDeletingLogs(false);
     }
   }
 
@@ -235,18 +288,29 @@ export function EmailLogsTab({
 
       {/* Email Logs Table */}
       <div className="rounded-2xl border border-[#e4e2ec] bg-white p-5 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-display text-sm font-bold text-[#0f14b6]">
             Email Delivery Logs ({totalCount} total · auto-pruned max 300)
           </div>
-          <button
-            type="button"
-            onClick={loadLogs}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#c9cef7] px-3 py-1 font-display text-[11px] font-bold text-[#0f14b6] hover:bg-[#eceefc]"
-          >
-            <RefreshCw size={12} />
-            <span>Refresh</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={deletingLogs || logs.length === 0}
+              onClick={handleDeleteAllEmailLogs}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#efb7bd] bg-[#fdecee] px-3 py-1 font-display text-[11px] font-bold text-[#b4232f] hover:bg-[#b4232f] hover:text-white disabled:opacity-50"
+            >
+              <Trash2 size={12} />
+              <span>Hapus Semua Log</span>
+            </button>
+            <button
+              type="button"
+              onClick={loadLogs}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#c9cef7] px-3 py-1 font-display text-[11px] font-bold text-[#0f14b6] hover:bg-[#eceefc]"
+            >
+              <RefreshCw size={12} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -259,18 +323,19 @@ export function EmailLogsTab({
                 <th className="py-2 px-2.5">Recipients</th>
                 <th className="py-2 px-2.5">Subject</th>
                 <th className="py-2 px-2.5">Details / Preview</th>
+                <th className="py-2 px-2.5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-[#5d5f73]">
+                  <td colSpan={7} className="py-6 text-center text-[#5d5f73]">
                     Loading email logs...
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-[#5d5f73]">
+                  <td colSpan={7} className="py-6 text-center text-[#5d5f73]">
                     No emails sent yet. Click &ldquo;Test Kirim Email&rdquo; or submit/publish an article.
                   </td>
                 </tr>
@@ -315,6 +380,18 @@ export function EmailLogsTab({
                       ) : (
                         <span className="line-clamp-2">{log.errorMessage || "Delivered cleanly"}</span>
                       )}
+                    </td>
+                    <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={deletingLogs}
+                        onClick={() => handleDeleteSingleEmailLog(log.id)}
+                        title="Hapus baris log"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#efb7bd] bg-[#fdecee] px-2.5 py-0.5 text-[10.5px] font-bold text-[#b4232f] hover:bg-[#b4232f] hover:text-white disabled:opacity-50"
+                      >
+                        <Trash2 size={10} />
+                        <span>Hapus</span>
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -373,7 +450,7 @@ export function UpstreamSyncTab({
   const loadStatus = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/sync/status");
+      const res = await fetch("/api/sync/status", { cache: "no-store" });
       const data = await res.json();
       if (res.ok) setStatus(data);
     } finally {
@@ -389,14 +466,17 @@ export function UpstreamSyncTab({
     setBusyMode(mode);
     onFeedback(null);
     try {
-      const res = await fetch(`/api/sync/upstream?mode=${mode}`, { method: "POST" });
+      const res = await fetch(`/api/sync/upstream?mode=${mode}`, {
+        method: "POST",
+        cache: "no-store",
+      });
       const data = await res.json();
       await loadStatus();
       if (!res.ok) throw new Error(data.error || "Upstream sync failed");
       const sl = data.syncLog;
       onFeedback({
         type: "ok",
-        msg: `${mode.toUpperCase()} Sync completed: +${sl.issuesAdded}/~${sl.issuesUpdated} Issues, +${sl.articlesAdded}/~${sl.articlesUpdated} Articles, ${sl.announcementsSynced} Announcements.`,
+        msg: `${mode.toUpperCase()} Sync (${sl.status}): +${sl.issuesAdded}/~${sl.issuesUpdated} Issues, +${sl.articlesAdded}/~${sl.articlesUpdated} Articles, ${sl.announcementsSynced} Announcements.`,
       });
     } catch (err) {
       onFeedback({
@@ -412,7 +492,10 @@ export function UpstreamSyncTab({
     setBusyMode("clear");
     onFeedback(null);
     try {
-      const res = await fetch("/api/sync/clear-cache", { method: "POST" });
+      const res = await fetch("/api/sync/clear-cache", {
+        method: "POST",
+        cache: "no-store",
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to clear PDF cache");
       await loadStatus();
@@ -426,6 +509,61 @@ export function UpstreamSyncTab({
       onFeedback({
         type: "err",
         msg: err instanceof Error ? err.message : "Cache clear failed",
+      });
+    } finally {
+      setBusyMode(null);
+    }
+  }
+
+  async function handleDeleteSingleSyncLog(id: number) {
+    setBusyMode(`del-${id}`);
+    onFeedback(null);
+    try {
+      const res = await fetch(`/api/sync/logs/${id}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal menghapus sync log.");
+      setStatus((prev) =>
+        prev ? { ...prev, logs: prev.logs.filter((row) => row.id !== id) } : prev
+      );
+      onFeedback({ type: "ok", msg: `Sync log #${id} berhasil dihapus dari MySQL.` });
+    } catch (err) {
+      onFeedback({
+        type: "err",
+        msg: err instanceof Error ? err.message : "Gagal menghapus sync log",
+      });
+    } finally {
+      setBusyMode(null);
+    }
+  }
+
+  async function handleDeleteAllSyncLogs() {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("Hapus seluruh riwayat Upstream Sync History di MySQL?")
+    ) {
+      return;
+    }
+    setBusyMode("del-all");
+    onFeedback(null);
+    try {
+      const res = await fetch("/api/sync/logs?includeStuck=true", {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal menghapus semua sync log.");
+      await loadStatus();
+      onFeedback({
+        type: "ok",
+        msg: `Sebanyak ${data.deletedCount} riwayat SyncLog berhasil dihapus dari MySQL.`,
+      });
+    } catch (err) {
+      onFeedback({
+        type: "err",
+        msg: err instanceof Error ? err.message : "Gagal menghapus semua sync log",
       });
     } finally {
       setBusyMode(null);
@@ -514,9 +652,9 @@ export function UpstreamSyncTab({
                 </div>
               </div>
 
-              <div className="rounded-lg bg-[#f7f7fd] px-3 py-1.5 border border-[#e4e2ec] text-[11px] flex justify-between items-center">
-                <span className="text-[#5d5f73]">PDF Compressor Engine:</span>
-                <strong className="text-[#0f14b6]">
+              <div className="rounded-lg bg-[#f7f7fd] px-3 py-1.5 border border-[#e4e2ec] text-[11px] flex flex-wrap justify-between items-center gap-2">
+                <span className="text-[#5d5f73] whitespace-nowrap">PDF Compressor Engine:</span>
+                <strong className="text-[#0f14b6] text-right">
                   {status.pdfCompressor?.detail || status.pdfCompressor?.engine || "Fallback"}
                 </strong>
               </div>
@@ -620,18 +758,29 @@ export function UpstreamSyncTab({
 
       {/* SyncLog History */}
       <div className="rounded-2xl border border-[#e4e2ec] bg-white p-5 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-display text-sm font-bold text-[#0f14b6]">
             Upstream Sync History (Source: {status?.upstreamBaseUrl || "..."})
           </div>
-          <button
-            type="button"
-            onClick={loadStatus}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#c9cef7] px-3 py-1 font-display text-[11px] font-bold text-[#0f14b6] hover:bg-[#eceefc]"
-          >
-            <RefreshCw size={12} />
-            <span>Refresh</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busyMode !== null || !status || status.logs.length === 0}
+              onClick={handleDeleteAllSyncLogs}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#efb7bd] bg-[#fdecee] px-3 py-1 font-display text-[11px] font-bold text-[#b4232f] hover:bg-[#b4232f] hover:text-white disabled:opacity-50"
+            >
+              <Trash2 size={12} />
+              <span>Hapus Semua Log</span>
+            </button>
+            <button
+              type="button"
+              onClick={loadStatus}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#c9cef7] px-3 py-1 font-display text-[11px] font-bold text-[#0f14b6] hover:bg-[#eceefc]"
+            >
+              <RefreshCw size={12} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse font-display text-xs">
@@ -644,36 +793,39 @@ export function UpstreamSyncTab({
                 <th className="py-2 px-2.5">Articles</th>
                 <th className="py-2 px-2.5">Ann / Pages</th>
                 <th className="py-2 px-2.5">Notes</th>
+                <th className="py-2 px-2.5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-[#5d5f73]">
+                  <td colSpan={8} className="py-6 text-center text-[#5d5f73]">
                     Loading sync logs...
                   </td>
                 </tr>
               ) : !status || status.logs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-[#5d5f73]">
+                  <td colSpan={8} className="py-6 text-center text-[#5d5f73]">
                     No SyncLog records yet. Click Incremental or Full Sync above.
                   </td>
                 </tr>
               ) : (
                 status.logs.map((l) => (
-                  <tr key={l.id} className="border-b border-[#e4e2ec]">
+                  <tr key={l.id} className="border-b border-[#e4e2ec] hover:bg-[#eceefc]/30">
                     <td className="py-2 px-2.5 whitespace-nowrap text-[#5d5f73]">
                       {new Date(l.startedAt).toISOString().replace("T", " ").slice(0, 19)}
                     </td>
                     <td className="py-2 px-2.5 font-bold">{l.mode}</td>
                     <td className="py-2 px-2.5">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold border whitespace-nowrap ${
                           l.status === "SUCCESS"
                             ? "bg-[#e7f6ee] text-[#17784a] border-[#bfe3cf]"
-                            : l.status === "FAILED"
-                              ? "bg-[#fdecee] text-[#b4232f] border-[#efb7bd]"
-                              : "bg-[#eceefc] text-[#0f14b6] border-[#c9cef7]"
+                            : l.status === "PARTIAL_SUCCESS"
+                              ? "bg-[#fbf3dc] text-[#8a6a0e] border-[#e7cf86]"
+                              : l.status === "FAILED"
+                                ? "bg-[#fdecee] text-[#b4232f] border-[#efb7bd]"
+                                : "bg-[#eceefc] text-[#0f14b6] border-[#c9cef7]"
                         }`}
                       >
                         {l.status}
@@ -690,6 +842,18 @@ export function UpstreamSyncTab({
                     </td>
                     <td className="py-2 px-2.5 text-[11px] text-[#5d5f73] max-w-[240px] truncate" title={l.errorMessage || ""}>
                       {l.errorMessage || "OK"}
+                    </td>
+                    <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={busyMode !== null}
+                        onClick={() => handleDeleteSingleSyncLog(l.id)}
+                        title="Hapus baris log"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#efb7bd] bg-[#fdecee] px-2.5 py-0.5 text-[10.5px] font-bold text-[#b4232f] hover:bg-[#b4232f] hover:text-white disabled:opacity-50"
+                      >
+                        <Trash2 size={10} />
+                        <span>Hapus</span>
+                      </button>
                     </td>
                   </tr>
                 ))

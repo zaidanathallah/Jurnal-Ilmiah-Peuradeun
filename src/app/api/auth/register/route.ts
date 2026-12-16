@@ -15,6 +15,9 @@ import {
 } from "@/lib/security";
 import { registerSchema } from "@/lib/validators";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function POST(req: NextRequest) {
   try {
     const csrfBlocked = verifyCsrfOrigin(req);

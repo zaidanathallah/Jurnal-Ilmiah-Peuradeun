@@ -106,7 +106,7 @@ export function ArticleDetailClient({ article }: { article: ArticleDetailViewDat
     const key = `jip_viewed_${article.id}`;
     if (typeof window !== "undefined" && !sessionStorage.getItem(key)) {
       sessionStorage.setItem(key, "1");
-      fetch(`/api/articles/${article.id}?trackView=1`)
+      fetch(`/api/articles/${article.id}?trackView=1`, { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
           if (d?.article?.abstractViews) setViews(d.article.abstractViews + 1);

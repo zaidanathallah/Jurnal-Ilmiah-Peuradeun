@@ -13,6 +13,9 @@ import {
 } from "@/lib/security";
 import { updateIssueSchema } from "@/lib/validators";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -139,6 +142,7 @@ export async function PATCH(
     revalidatePath(`${BASE_PATH}/issue/current`);
     revalidatePath(`${BASE_PATH}/issue/archive`);
     revalidatePath(`${BASE_PATH}/issue/view/${issueId}`);
+    revalidatePath("/", "layout");
     return NextResponse.json({ issue, coverCompression: uploadedCover });
   } catch (err) {
     return safeApiError("api/issues/[id] PATCH", err, "Failed to update issue.", 500);
@@ -181,6 +185,7 @@ export async function DELETE(
     });
 
     revalidatePath(`${BASE_PATH}/issue/archive`);
+    revalidatePath("/", "layout");
     return NextResponse.json({ ok: true });
   } catch (err) {
     return safeApiError("api/issues/[id] DELETE", err, "Failed to delete issue.", 500);

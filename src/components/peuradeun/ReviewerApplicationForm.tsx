@@ -24,6 +24,7 @@ export function ReviewerApplicationForm() {
     try {
       const res = await fetch("/api/reviewer-applications", {
         method: "POST",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fullName, email, affiliation, country, orcid, expertise, bio }),
       });

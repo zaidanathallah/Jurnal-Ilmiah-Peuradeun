@@ -5,11 +5,14 @@ import { OjsShell } from "@/components/peuradeun/OjsShell";
 import { HeroJournalProfile } from "@/components/peuradeun/HeroJournalProfile";
 import { CurrentIssueSection } from "@/components/peuradeun/CurrentIssueSection";
 import { getCurrentIssueWithArticles, getPublishedAnnouncements } from "@/lib/queries";
+import { maybeTriggerBackgroundAutoSync } from "@/lib/upstream-sync";
 import { BASE_PATH, JOURNAL_META } from "@/lib/ojs-constants";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export default async function PeuradeunHomePage() {
+  void maybeTriggerBackgroundAutoSync();
   const [currentIssue, announcements] = await Promise.all([
     getCurrentIssueWithArticles(),
     getPublishedAnnouncements(2),

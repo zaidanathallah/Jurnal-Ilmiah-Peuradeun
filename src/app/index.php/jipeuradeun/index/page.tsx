@@ -1,1 +1,1 @@
-export { default, dynamic } from "../page";
+export { default, dynamic, revalidate } from "../page";

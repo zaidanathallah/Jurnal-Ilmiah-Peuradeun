@@ -12,6 +12,7 @@ import {
   touchStorageFile,
 } from "@/lib/storage";
 import { isPdfMagicBytes } from "@/lib/security";
+import { formatDetailedNetworkError, resilientFetchStream } from "@/lib/resilient-fetch";
 
 const MAX_STREAM_CACHE_BYTES = 25 * 1024 * 1024;
 const NOINDEX_HEADER_VALUE = "noindex, nofollow, noarchive, nosnippet";
@@ -102,29 +103,27 @@ async function streamUpstreamPdfWithLruCache(opts: {
     return NextResponse.json({ error: "Invalid upstream PDF source." }, { status: 404 });
   }
 
-  let upstreamRes: Response;
+  let streamHandle: Awaited<ReturnType<typeof resilientFetchStream>>;
   try {
-    upstreamRes = await fetch(safeUrl, {
-      headers: {
-        Accept: "application/pdf",
-        "User-Agent": "Mozilla/5.0 (compatible; PeuradeunArchiveSync/1.0)",
-      },
-      signal: AbortSignal.timeout(30_000),
+    streamHandle = await resilientFetchStream(safeUrl, {
+      accept: "application/pdf",
+      timeoutMs: 30_000,
+      maxRetries: 3,
     });
-  } catch {
-    return NextResponse.json({ error: "Upstream PDF service timed out or unreachable." }, { status: 502 });
+  } catch (err) {
+    return NextResponse.json(
+      { error: `Upstream PDF unavailable (${formatDetailedNetworkError(err, safeUrl)}).` },
+      { status: 502 }
+    );
   }
 
-  if (!upstreamRes.ok || !upstreamRes.body) {
-    return NextResponse.json({ error: "Upstream PDF unavailable." }, { status: 404 });
-  }
-
-  const headerLen = Number(upstreamRes.headers.get("content-length") || "0");
+  const headerLen = streamHandle.contentLength;
   if (headerLen > MAX_STREAM_CACHE_BYTES) {
+    await streamHandle.webStream.cancel().catch(() => {});
     return NextResponse.json({ error: "Upstream PDF exceeds maximum 25 MB limit." }, { status: 413 });
   }
 
-  const reader = upstreamRes.body.getReader();
+  const reader = streamHandle.webStream.getReader();
   const firstRead = await reader.read();
   if (firstRead.done || !firstRead.value || firstRead.value.length === 0) {
     return NextResponse.json({ error: "Empty PDF stream from upstream." }, { status: 404 });

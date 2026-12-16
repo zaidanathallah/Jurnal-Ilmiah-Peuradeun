@@ -60,6 +60,13 @@ function applySecurityHeaders(req: NextRequest, res: NextResponse): NextResponse
   res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   res.headers.set("X-XSS-Protection", "0");
 
+  const reqPath = req.nextUrl.pathname;
+  if (reqPath.startsWith("/api/") || reqPath.startsWith(BASE_PATH)) {
+    res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    res.headers.set("Pragma", "no-cache");
+    res.headers.set("Expires", "0");
+  }
+
   const isHttps =
     req.nextUrl.protocol === "https:" ||
     req.headers.get("x-forwarded-proto") === "https";
@@ -152,6 +159,9 @@ export async function middleware(req: NextRequest) {
 
   if (
     pathname.startsWith("/api/emails/") ||
+    pathname.startsWith("/api/email/") ||
+    pathname === "/api/sync/logs" ||
+    pathname.startsWith("/api/sync/logs/") ||
     pathname === "/api/sync/status" ||
     pathname === "/api/sync/clear-cache"
   ) {

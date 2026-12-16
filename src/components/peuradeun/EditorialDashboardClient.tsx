@@ -181,7 +181,7 @@ export function EditorialDashboardClient({
   const [createdArticleId, setCreatedArticleId] = useState<number | null>(null);
 
   async function reloadQueue(nextSelectId?: number) {
-    const res = await fetch("/api/articles");
+    const res = await fetch("/api/articles", { cache: "no-store" });
     const data = await res.json();
     if (data.articles) {
       setArticles(data.articles);
@@ -233,6 +233,7 @@ export function EditorialDashboardClient({
 
       const res = await fetch("/api/articles", {
         method: "POST",
+        cache: "no-store",
         body: formData,
       });
       const data = await res.json();
@@ -259,6 +260,7 @@ export function EditorialDashboardClient({
     try {
       const res = await fetch(`/api/articles/${articleId}`, {
         method: "PATCH",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, logAction: `Moved submission to ${status}` }),
       });
@@ -283,6 +285,7 @@ export function EditorialDashboardClient({
     try {
       const res = await fetch("/api/reviews", {
         method: "POST",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "assign",
@@ -310,6 +313,7 @@ export function EditorialDashboardClient({
     try {
       const res = await fetch("/api/reviews", {
         method: "POST",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "submit_review",
@@ -356,6 +360,7 @@ export function EditorialDashboardClient({
 
       const res = await fetch(`/api/articles/${articleId}/publish`, {
         method: "POST",
+        cache: "no-store",
         body: formData,
       });
       const data = await res.json();

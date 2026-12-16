@@ -7,7 +7,7 @@ export function VisitorTracker() {
     const key = "jip_visit_recorded";
     if (typeof window !== "undefined" && !sessionStorage.getItem(key)) {
       sessionStorage.setItem(key, "1");
-      fetch("/api/visitor", { method: "POST" }).catch(() => {});
+      fetch("/api/visitor", { method: "POST", cache: "no-store" }).catch(() => {});
     }
   }, []);
 

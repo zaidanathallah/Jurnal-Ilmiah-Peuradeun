@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole, isManagerRole } from "@/lib/auth";
 import {
@@ -8,6 +9,9 @@ import {
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { userPatchSchema } from "@/lib/validators";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
@@ -118,6 +122,7 @@ export async function PATCH(req: NextRequest) {
       isActive: updated.isActive,
     });
 
+    revalidatePath("/", "layout");
     return NextResponse.json({ user: updated });
   } catch (err) {
     return safeApiError("api/users PATCH", err, "Failed to update user.", 500);

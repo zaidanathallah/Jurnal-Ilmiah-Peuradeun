@@ -7,6 +7,7 @@ import { OjsShell } from "@/components/peuradeun/OjsShell";
 import { StaticEditorialView } from "@/components/peuradeun/StaticEditorialView";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const SLUG_ALIASES: Record<string, string> = {
   privacy_stat: "about/privacy",

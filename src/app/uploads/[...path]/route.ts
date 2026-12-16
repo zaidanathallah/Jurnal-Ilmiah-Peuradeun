@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertInsideDir, nodeStreamToWebReadable } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const PUBLIC_UPLOADS_ROOT = path.resolve(process.cwd(), "public", "uploads");
 const MIME_BY_EXT: Record<string, string> = {

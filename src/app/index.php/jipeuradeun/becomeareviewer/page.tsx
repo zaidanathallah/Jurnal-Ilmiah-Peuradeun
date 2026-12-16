@@ -8,6 +8,7 @@ import { StaticEditorialView } from "@/components/peuradeun/StaticEditorialView"
 import { ReviewerApplicationForm } from "@/components/peuradeun/ReviewerApplicationForm";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export const metadata: Metadata = {
   title: "Become a Reviewer",

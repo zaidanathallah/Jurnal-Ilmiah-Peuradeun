@@ -13,6 +13,9 @@ import {
 } from "@/lib/security";
 import { createIssueSchema } from "@/lib/validators";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET() {
   try {
     const session = await getCurrentSession();
@@ -143,6 +146,7 @@ export async function POST(req: NextRequest) {
     revalidatePath(BASE_PATH);
     revalidatePath(`${BASE_PATH}/issue/current`);
     revalidatePath(`${BASE_PATH}/issue/archive`);
+    revalidatePath("/", "layout");
     return NextResponse.json({ issue, coverCompression: uploadedCover }, { status: 201 });
   } catch (err) {
     return safeApiError("api/issues POST", err, "Failed to create issue.", 500);

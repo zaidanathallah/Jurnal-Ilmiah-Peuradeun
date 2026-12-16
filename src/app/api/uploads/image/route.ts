@@ -3,6 +3,9 @@ import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { processUploadedImageFile } from "@/lib/upload-pipeline";
 import { enforceRateLimit, getClientIp, logSecurityEvent, safeApiError, verifyCsrfOrigin } from "@/lib/security";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function POST(req: NextRequest) {
   try {
     const csrfBlocked = verifyCsrfOrigin(req);

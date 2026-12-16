@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { BASE_PATH, JOURNAL_META } from "@/lib/ojs-constants";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 function escapeXml(str: string): string {
   return str
     .replace(/&/g, "&amp;")

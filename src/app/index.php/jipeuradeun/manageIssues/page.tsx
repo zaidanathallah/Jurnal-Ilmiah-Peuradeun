@@ -8,6 +8,7 @@ import { OjsShell } from "@/components/peuradeun/OjsShell";
 import { ManageIssuesClient } from "@/components/peuradeun/ManageIssuesClient";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export const metadata: Metadata = {
   title: "Manage Issues",

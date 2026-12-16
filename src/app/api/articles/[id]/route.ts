@@ -17,6 +17,9 @@ import {
   sendSubmissionAcknowledgementEmail,
 } from "@/lib/mailer";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -348,6 +351,7 @@ export async function PATCH(
 
     if (updated.status === "PUBLISHED") {
       revalidatePath(BASE_PATH);
+    revalidatePath("/", "layout");
       revalidatePath(`${BASE_PATH}/article/view/${articleId}`);
       revalidatePath(`${BASE_PATH}/issue/current`);
     }
@@ -389,6 +393,8 @@ export async function PATCH(
     } catch {
       // Mailer logs error cleanly into EmailLog
     }
+
+    revalidatePath("/", "layout");
 
     return NextResponse.json({
       article: updated,
@@ -443,6 +449,7 @@ export async function DELETE(
     });
 
     revalidatePath(BASE_PATH);
+    revalidatePath("/", "layout");
     return NextResponse.json({ ok: true });
   } catch (err) {
     return safeApiError("api/articles/[id] DELETE", err, "Failed to delete article.", 500);

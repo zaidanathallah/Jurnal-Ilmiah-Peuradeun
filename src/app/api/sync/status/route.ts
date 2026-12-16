@@ -6,6 +6,9 @@ import { getUpstreamBaseUrl } from "@/lib/upstream-sync";
 import { detectPdfCompressorEngine } from "@/lib/pdf-compressor";
 import { safeApiError } from "@/lib/security";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET() {
   try {
     const session = await getCurrentSession();

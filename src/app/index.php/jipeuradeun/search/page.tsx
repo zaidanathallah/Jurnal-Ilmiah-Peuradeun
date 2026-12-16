@@ -6,6 +6,7 @@ import { OjsShell } from "@/components/peuradeun/OjsShell";
 import { SearchClient } from "@/components/peuradeun/SearchClient";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export const metadata: Metadata = {
   title: "Search",

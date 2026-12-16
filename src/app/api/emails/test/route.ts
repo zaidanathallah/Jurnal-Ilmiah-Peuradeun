@@ -4,6 +4,9 @@ import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { sendTestOjsEmail } from "@/lib/mailer";
 import { safeApiError, verifyCsrfOrigin } from "@/lib/security";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 const testEmailSchema = z.object({
   to: z.string().trim().email("Valid recipient email address is required.").max(191),
 });

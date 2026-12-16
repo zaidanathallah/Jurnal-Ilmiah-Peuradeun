@@ -51,7 +51,10 @@ export function ManageIssuesClient({
   const [busy, setBusy] = useState(false);
 
   async function refreshAll() {
-    const [issRes, usrRes] = await Promise.all([fetch("/api/issues"), fetch("/api/users")]);
+    const [issRes, usrRes] = await Promise.all([
+      fetch("/api/issues", { cache: "no-store" }),
+      fetch("/api/users", { cache: "no-store" }),
+    ]);
     const issData = await issRes.json();
     const usrData = await usrRes.json();
     if (issData.issues) {
@@ -102,6 +105,7 @@ export function ManageIssuesClient({
 
       const res = await fetch("/api/issues", {
         method: "POST",
+        cache: "no-store",
         body: fd,
       });
       const data = await res.json();
@@ -131,7 +135,11 @@ export function ManageIssuesClient({
       });
       const fd = new FormData();
       fd.append("cover", pre.file);
-      const res = await fetch(`/api/issues/${issueId}`, { method: "PATCH", body: fd });
+      const res = await fetch(`/api/issues/${issueId}`, {
+        method: "PATCH",
+        cache: "no-store",
+        body: fd,
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to upload cover");
       setMsg(
@@ -151,6 +159,7 @@ export function ManageIssuesClient({
     setBusy(true);
     await fetch(`/api/issues/${id}`, {
       method: "PATCH",
+      cache: "no-store",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isCurrent: true, isPublished: true }),
     });
@@ -163,6 +172,7 @@ export function ManageIssuesClient({
     setBusy(true);
     await fetch("/api/users", {
       method: "PATCH",
+      cache: "no-store",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId, role }),
     });

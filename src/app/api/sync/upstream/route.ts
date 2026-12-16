@@ -4,6 +4,9 @@ import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { runUpstreamSync } from "@/lib/upstream-sync";
 import { safeApiError, verifyCsrfOrigin } from "@/lib/security";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 function timingSafeMatch(provided: string, expected: string): boolean {
   if (!provided || !expected) return false;
   const a = Buffer.from(provided, "utf8");

@@ -9,6 +9,7 @@ import { OjsShell } from "@/components/peuradeun/OjsShell";
 import { ArticleDetailClient } from "@/components/peuradeun/ArticleDetailClient";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 async function findArticleByIdOrSource(rawId: string) {
   const num = Number(rawId);

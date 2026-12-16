@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { clearAllPdfCacheFiles, getStorageUsageStats } from "@/lib/storage";
 import { safeApiError, verifyCsrfOrigin } from "@/lib/security";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function POST(req: NextRequest) {
   try {
@@ -26,6 +30,7 @@ export async function POST(req: NextRequest) {
       data: { filePath: null, cachedAt: null },
     });
 
+    revalidatePath("/", "layout");
     return NextResponse.json({
       ok: true,
       cleared,

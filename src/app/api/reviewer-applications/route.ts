@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import {
   enforceRateLimit,
@@ -6,6 +7,9 @@ import {
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { reviewerApplicationSchema } from "@/lib/validators";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function POST(req: NextRequest) {
   try {
@@ -43,6 +47,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    revalidatePath("/", "layout");
     return NextResponse.json({ application: app }, { status: 201 });
   } catch (err) {
     return safeApiError(

@@ -64,7 +64,7 @@ export function OjsHeader({ session }: OjsHeaderProps) {
   const isEthics = pathname === `${BASE_PATH}/ethics`;
 
   async function handleLogout() {
-    await fetch("/api/auth/session", { method: "POST" });
+    await fetch("/api/auth/session", { method: "POST", cache: "no-store" });
     router.refresh();
     window.location.href = BASE_PATH;
   }

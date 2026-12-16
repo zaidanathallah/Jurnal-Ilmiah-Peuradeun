@@ -6,6 +6,9 @@ import {
 } from "@/lib/auth";
 import { verifyCsrfOrigin } from "@/lib/security";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET() {
   const session = await getCurrentSession();
   return NextResponse.json({ user: session });

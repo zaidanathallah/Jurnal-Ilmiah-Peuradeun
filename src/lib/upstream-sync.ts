@@ -1,13 +1,18 @@
+import dns from "node:dns";
 import fs from "node:fs";
 import path from "node:path";
+import { revalidatePath } from "next/cache";
 import { load } from "cheerio";
 import { prisma } from "./prisma";
 import { compressImageToWebp } from "./image-compressor";
+import { buildHostFallbackUrls, formatDetailedNetworkError, resilientFetch } from "./resilient-fetch";
 import { ensureStorageDirs, SYNCED_COVERS_DIR } from "./storage";
 import { BASE_PATH } from "./ojs-constants";
 
+dns.setDefaultResultOrder("ipv4first");
+
 const MAX_SYNC_LOGS = 300;
-const POLITE_DELAY_MS = 650;
+const POLITE_DELAY_MS = 750;
 const CONCURRENCY_LIMIT = 1;
 const LOCK_STALE_MS = 15 * 60 * 1000;
 const MAX_COVER_RAW_BYTES = 5 * 1024 * 1024;
@@ -15,7 +20,7 @@ const MAX_COVER_RAW_BYTES = 5 * 1024 * 1024;
 export function getUpstreamBaseUrl(): string {
   return (
     process.env.UPSTREAM_BASE_URL ||
-    "https://www.journal.scadindependent.org/index.php/jipeuradeun"
+    "https://journal.scadindependent.org/index.php/jipeuradeun"
   ).replace(/\/+$/, "");
 }
 
@@ -49,26 +54,16 @@ function politeDelay(ms = POLITE_DELAY_MS) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-async function fetchUpstreamText(url: string, retries = 2): Promise<string> {
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const res = await fetch(url, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; PeuradeunArchiveSync/1.0)",
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        },
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status} on ${url}`);
-      const text = await res.text();
-      await politeDelay();
-      return text;
-    } catch (err) {
-      if (attempt === retries) throw err;
-      await politeDelay(600 * (attempt + 1));
-    }
-  }
-  return "";
+async function fetchUpstreamText(url: string, retries = 3): Promise<{ text: string; resolvedUrl: string }> {
+  const res = await resilientFetch(url, {
+    maxRetries: retries,
+    maxBytes: 8 * 1024 * 1024,
+  });
+  await politeDelay();
+  return {
+    text: res.body.toString("utf8"),
+    resolvedUrl: res.url,
+  };
 }
 
 async function mapConcurrent<T, R>(
@@ -118,29 +113,12 @@ async function syncCompressedIssueCover(
   }
 
   try {
-    const res = await fetch(coverUrl, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; PeuradeunArchiveSync/1.0)" },
-      signal: AbortSignal.timeout(12_000),
+    const res = await resilientFetch(coverUrl, {
+      accept: "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8",
+      maxRetries: 2,
+      maxBytes: MAX_COVER_RAW_BYTES,
     });
-    if (!res.ok || !res.body) return null;
-    const cl = Number(res.headers.get("content-length") || "0");
-    if (cl > MAX_COVER_RAW_BYTES) return null;
-
-    const reader = res.body.getReader();
-    const chunks: Buffer[] = [];
-    let total = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value || value.length === 0) continue;
-      total += value.length;
-      if (total > MAX_COVER_RAW_BYTES) {
-        await reader.cancel().catch(() => {});
-        return null;
-      }
-      chunks.push(Buffer.from(value));
-    }
-    const rawBuf = Buffer.concat(chunks);
+    const rawBuf = res.body;
     const ext = isImageMagicValid(rawBuf);
     if (!ext || ext === "gif") return null;
 
@@ -419,18 +397,34 @@ export function parseArticleDetailHtml(
   };
 }
 
-async function collectArchiveIssues(upstreamBase: string, mode: "INCREMENTAL" | "FULL") {
+async function collectArchiveIssues(
+  upstreamBase: string,
+  mode: "INCREMENTAL" | "FULL",
+  partialErrors: string[]
+) {
   const discovered: Array<{
     upstreamIssueId: string;
     url: string;
     volNums?: { volume: number; number: number; year: number };
   }> = [];
   const seenIds = new Set<string>();
+  let activeBase = buildHostFallbackUrls(upstreamBase)[0] || upstreamBase;
 
   // Always check Current Issue first
+  let currentErrMsg: string | null = null;
   try {
-    const curHtml = await fetchUpstreamText(`${upstreamBase}/issue/current`);
-    const $cur = load(curHtml);
+    const curFetch = await fetchUpstreamText(`${activeBase}/issue/current`);
+    try {
+      const u = new URL(curFetch.resolvedUrl);
+      const baseOrigin = new URL(activeBase);
+      if (u.hostname !== baseOrigin.hostname) {
+        activeBase = activeBase.replace(baseOrigin.origin, u.origin);
+      }
+    } catch {
+      // ignore URL adjustment
+    }
+
+    const $cur = load(curFetch.text);
     const curSelfLink =
       $cur('link[rel="canonical"]').attr("href") ||
       $cur('a[href*="issue/view/"]').first().attr("href") ||
@@ -440,56 +434,70 @@ async function collectArchiveIssues(upstreamBase: string, mode: "INCREMENTAL" | 
       seenIds.add(m[1]);
       discovered.push({
         upstreamIssueId: m[1],
-        url: `${upstreamBase}/issue/view/${m[1]}`,
+        url: `${activeBase}/issue/view/${m[1]}`,
         volNums: parseVolNumYear($cur("h1.page_title").first().text()) || undefined,
       });
     }
-  } catch {
-    // fallback via archive index below
+  } catch (err) {
+    currentErrMsg = formatDetailedNetworkError(err, `${activeBase}/issue/current`);
+    if (/ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|Socket timeout/i.test(currentErrMsg)) {
+      throw new Error(currentErrMsg);
+    }
+    partialErrors.push(currentErrMsg);
   }
 
   const maxArchivePages = mode === "FULL" ? 15 : 1;
   for (let pageNum = 1; pageNum <= maxArchivePages; pageNum++) {
     const url =
-      pageNum === 1 ? `${upstreamBase}/issue/archive` : `${upstreamBase}/issue/archive/${pageNum}`;
-    const html = await fetchUpstreamText(url);
-    const $ = load(html);
-    let foundOnPage = 0;
+      pageNum === 1 ? `${activeBase}/issue/archive` : `${activeBase}/issue/archive/${pageNum}`;
+    try {
+      const pageFetch = await fetchUpstreamText(url);
+      const $ = load(pageFetch.text);
+      let foundOnPage = 0;
 
-    $(".issues_archive > li").each((_, li) => {
-      const a = $(li).find('a[href*="issue/view/"]').first();
-      const href = a.attr("href") || "";
-      const idMatch = href.match(/issue\/view\/(\d+)/i);
-      if (!idMatch) return;
-      foundOnPage++;
-      if (seenIds.has(idMatch[1])) return;
-      seenIds.add(idMatch[1]);
-      const series = $(li).find(".series").first().text().trim() || a.text().trim();
-      discovered.push({
-        upstreamIssueId: idMatch[1],
-        url: new URL(href, url).toString(),
-        volNums: parseVolNumYear(series) || undefined,
+      $(".issues_archive > li").each((_, li) => {
+        const a = $(li).find('a[href*="issue/view/"]').first();
+        const href = a.attr("href") || "";
+        const idMatch = href.match(/issue\/view\/(\d+)/i);
+        if (!idMatch) return;
+        foundOnPage++;
+        if (seenIds.has(idMatch[1])) return;
+        seenIds.add(idMatch[1]);
+        const series = $(li).find(".series").first().text().trim() || a.text().trim();
+        discovered.push({
+          upstreamIssueId: idMatch[1],
+          url: new URL(href, pageFetch.resolvedUrl).toString(),
+          volNums: parseVolNumYear(series) || undefined,
+        });
       });
-    });
 
-    const hasNext =
-      $(".cmp_pagination .next a, .cmp_pagination a.next").length > 0 ||
-      $(`.cmp_pagination a[href$="/issue/archive/${pageNum + 1}"]`).length > 0;
-    if (!hasNext || foundOnPage === 0) break;
+      const hasNext =
+        $(".cmp_pagination .next a, .cmp_pagination a.next").length > 0 ||
+        $(`.cmp_pagination a[href$="/issue/archive/${pageNum + 1}"]`).length > 0;
+      if (!hasNext || foundOnPage === 0) break;
+    } catch (err) {
+      const diag = formatDetailedNetworkError(err, url);
+      if (discovered.length === 0 && pageNum === 1) {
+        throw new Error(currentErrMsg ? `${currentErrMsg} | ${diag}` : diag);
+      }
+      partialErrors.push(diag);
+      break;
+    }
   }
 
-  // Incremental sync checks current + newest page-1 issues efficiently (top 2 recent issues + RSS)
+  // Incremental sync checks current + newest page-1 issues efficiently (top 2 recent issues)
   if (mode === "INCREMENTAL") {
-    return discovered.slice(0, 2);
+    return { activeBase, stubs: discovered.slice(0, 2) };
   }
-  return discovered;
+  return { activeBase, stubs: discovered };
 }
 
-async function syncAnnouncements(upstreamBase: string): Promise<number> {
+async function syncAnnouncements(upstreamBase: string, partialErrors: string[]): Promise<number> {
   let count = 0;
+  const annUrl = `${upstreamBase}/announcement`;
   try {
-    const html = await fetchUpstreamText(`${upstreamBase}/announcement`);
-    const $ = load(html);
+    const res = await fetchUpstreamText(annUrl, 2);
+    const $ = load(res.text);
     const items: Array<{
       upstreamId: string;
       upstreamUrl: string;
@@ -561,8 +569,8 @@ async function syncAnnouncements(upstreamBase: string): Promise<number> {
       }
       count++;
     }
-  } catch {
-    // Optional if live has 0 announcements or network unreachable
+  } catch (err) {
+    partialErrors.push(formatDetailedNetworkError(err, annUrl));
   }
   return count;
 }
@@ -598,18 +606,18 @@ const SYNCABLE_STATIC_SLUGS: Array<{ slug: string; category: string; fallbackTit
   { slug: "information/librarians", category: "Information", fallbackTitle: "For Librarians" },
 ];
 
-async function syncStaticPages(upstreamBase: string): Promise<number> {
+async function syncStaticPages(upstreamBase: string, partialErrors: string[]): Promise<number> {
   let count = 0;
   await mapConcurrent(SYNCABLE_STATIC_SLUGS, CONCURRENCY_LIMIT, async (sp) => {
+    const url = `${upstreamBase}/${sp.slug}`;
     try {
       const existing = await prisma.staticPage.findUnique({ where: { slug: sp.slug } });
       if (existing && existing.sourceOrigin === "LOCAL" && !existing.upstreamId && existing.contentHtml.includes("LOCAL_LOCKED")) {
         return;
       }
 
-      const url = `${upstreamBase}/${sp.slug}`;
-      const html = await fetchUpstreamText(url, 1);
-      const $ = load(html);
+      const res = await fetchUpstreamText(url, 2);
+      const $ = load(res.text);
       const mainHtml = $(".pkp_structure_main").first().html();
       if (!mainHtml || mainHtml.trim().length < 40) return;
 
@@ -643,8 +651,8 @@ async function syncStaticPages(upstreamBase: string): Promise<number> {
         },
       });
       count++;
-    } catch {
-      // Preserve existing static page on fetch error
+    } catch (err) {
+      partialErrors.push(`Static(${sp.slug}): ${formatDetailedNetworkError(err, url)}`);
     }
   });
   return count;
@@ -706,6 +714,7 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
   let articlesUpdated = 0;
   let announcementsSynced = 0;
   let staticPagesSynced = 0;
+  const partialErrors: string[] = [];
 
   try {
     const editor = await prisma.user.findFirst({
@@ -713,18 +722,31 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
       select: { id: true },
     });
 
-    // 1. Collect issue list
-    const issueStubs = await collectArchiveIssues(upstreamBase, mode);
+    // 1. Collect issue list (auto-selects non-www or www working base)
+    const { activeBase, stubs: issueStubs } = await collectArchiveIssues(
+      upstreamBase,
+      mode,
+      partialErrors
+    );
     if (issueStubs.length === 0) {
-      throw new Error(`No issues returned by upstream (${upstreamBase}).`);
+      throw new Error(`No issues returned by upstream (${activeBase}).`);
     }
 
-    // 2. Parse each issue TOC & sections with bounded concurrency (max 2)
+    // 2. Parse each issue TOC & sections sequentially (concurrency = 1)
     const parsedIssues: ParsedIssueToc[] = [];
     await mapConcurrent(issueStubs, CONCURRENCY_LIMIT, async (stub) => {
-      const tocHtml = await fetchUpstreamText(stub.url);
-      const parsed = parseIssueTocHtml(tocHtml, stub.url, stub.upstreamIssueId, stub.volNums);
-      if (parsed) parsedIssues.push(parsed);
+      try {
+        const tocFetch = await fetchUpstreamText(stub.url);
+        const parsed = parseIssueTocHtml(
+          tocFetch.text,
+          tocFetch.resolvedUrl,
+          stub.upstreamIssueId,
+          stub.volNums
+        );
+        if (parsed) parsedIssues.push(parsed);
+      } catch (err) {
+        partialErrors.push(`Issue(${stub.upstreamIssueId}): ${formatDetailedNetworkError(err, stub.url)}`);
+      }
     });
 
     // 3. Upsert UPSTREAM issues & sections safely (never touch LOCAL rows)
@@ -876,11 +898,11 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
           return;
         }
 
-        const artHtml = await fetchUpstreamText(task.art.url);
+        const artFetch = await fetchUpstreamText(task.art.url);
         const parsed = parseArticleDetailHtml(
-          artHtml,
+          artFetch.text,
           task.art.upstreamArticleId,
-          task.art.url,
+          artFetch.resolvedUrl,
           task.sectionTitle,
           task.art.pages
         );
@@ -1013,21 +1035,45 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
             });
           }
         }
-      } catch {
-        // Continue resiliently if a single article page fails
+      } catch (err) {
+        // Continue resiliently to remaining articles on single article failure
+        partialErrors.push(
+          `Art(${task.art.upstreamArticleId}): ${formatDetailedNetworkError(err, task.art.url)}`
+        );
       }
     });
 
     // 5. Announcements & Static Pages
-    announcementsSynced = await syncAnnouncements(upstreamBase);
+    announcementsSynced = await syncAnnouncements(activeBase, partialErrors);
     if (mode === "FULL") {
-      staticPagesSynced = await syncStaticPages(upstreamBase);
+      staticPagesSynced = await syncStaticPages(activeBase, partialErrors);
     }
+
+    const totalChanges =
+      issuesAdded +
+      issuesUpdated +
+      articlesAdded +
+      articlesUpdated +
+      announcementsSynced +
+      staticPagesSynced;
+    const finalStatus =
+      partialErrors.length > 0 && totalChanges > 0
+        ? "PARTIAL_SUCCESS"
+        : partialErrors.length > 0 && parsedIssues.length === 0
+          ? "FAILED"
+          : "SUCCESS";
+    const partialSummary =
+      partialErrors.length > 0
+        ? `${partialErrors.length} partial error(s): ${partialErrors.slice(0, 3).join(" | ")}`.slice(
+            0,
+            1450
+          )
+        : null;
 
     const finished = await prisma.syncLog.update({
       where: { id: logRow.id },
       data: {
-        status: "SUCCESS",
+        status: finalStatus,
         finishedAt: new Date(),
         issuesAdded,
         issuesUpdated,
@@ -1035,13 +1081,19 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
         articlesUpdated,
         announcementsSynced,
         staticPagesSynced,
+        errorMessage: partialSummary,
       },
     });
     await pruneSyncLogs();
+    try {
+      revalidatePath("/", "layout");
+    } catch {
+      // Non-Next CLI context
+    }
 
-    return { ok: true, busy: false, syncLog: finished };
+    return { ok: finalStatus !== "FAILED", busy: false, syncLog: finished };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Unknown upstream sync error";
+    const msg = formatDetailedNetworkError(err, upstreamBase);
     const failed = await prisma.syncLog.update({
       where: { id: logRow.id },
       data: {
@@ -1057,6 +1109,70 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
       },
     });
     await pruneSyncLogs();
+    try {
+      revalidatePath("/", "layout");
+    } catch {
+      // Non-Next CLI context
+    }
     return { ok: false, busy: false, error: msg, syncLog: failed };
+  }
+}
+
+const globalForAutoSync = globalThis as unknown as {
+  __jipAutoSyncLastCheckMs?: number;
+  __jipAutoSyncActive?: boolean;
+};
+
+/**
+ * Lightweight non-blocking background auto-sync trigger checked on public homepage visits.
+ * Triggered only when elapsed time exceeds AUTO_SYNC_INTERVAL_HOURS (default 6h) and locked by SyncLog mutex.
+ */
+export async function maybeTriggerBackgroundAutoSync(): Promise<void> {
+  const intervalHours = Number(process.env.AUTO_SYNC_INTERVAL_HOURS || "6");
+  if (!Number.isFinite(intervalHours) || intervalHours <= 0) return;
+
+  const nowMs = Date.now();
+  if (
+    globalForAutoSync.__jipAutoSyncActive ||
+    (globalForAutoSync.__jipAutoSyncLastCheckMs &&
+      nowMs - globalForAutoSync.__jipAutoSyncLastCheckMs < 60_000)
+  ) {
+    return;
+  }
+  globalForAutoSync.__jipAutoSyncLastCheckMs = nowMs;
+
+  try {
+    const intervalMs = intervalHours * 3600 * 1000;
+    const [activeRun, latestSync, latestSyncedIssue] = await Promise.all([
+      prisma.syncLog.findFirst({ where: { status: "RUNNING" }, orderBy: { startedAt: "desc" } }),
+      prisma.syncLog.findFirst({ orderBy: [{ startedAt: "desc" }, { id: "desc" }] }),
+      prisma.issue.findFirst({
+        where: { sourceOrigin: "UPSTREAM", lastSyncedAt: { not: null } },
+        orderBy: { lastSyncedAt: "desc" },
+        select: { lastSyncedAt: true },
+      }),
+    ]);
+
+    if (activeRun && nowMs - new Date(activeRun.startedAt).getTime() < LOCK_STALE_MS) {
+      return;
+    }
+
+    const lastActivityMs = Math.max(
+      latestSync ? new Date(latestSync.startedAt).getTime() : 0,
+      latestSyncedIssue?.lastSyncedAt ? new Date(latestSyncedIssue.lastSyncedAt).getTime() : 0
+    );
+
+    if (lastActivityMs > 0 && nowMs - lastActivityMs < intervalMs) {
+      return;
+    }
+
+    globalForAutoSync.__jipAutoSyncActive = true;
+    void runUpstreamSync("INCREMENTAL")
+      .catch(() => {})
+      .finally(() => {
+        globalForAutoSync.__jipAutoSyncActive = false;
+      });
+  } catch {
+    // Non-fatal check
   }
 }

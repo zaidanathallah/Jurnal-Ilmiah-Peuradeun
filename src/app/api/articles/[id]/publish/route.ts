@@ -20,6 +20,9 @@ import {
 import { publishArticleSchema } from "@/lib/validators";
 import { sendArticlePublishedEmail } from "@/lib/mailer";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -336,6 +339,7 @@ export async function POST(
     revalidatePath(`${BASE_PATH}/search`);
     revalidatePath(`${BASE_PATH}/search/authors`);
     revalidatePath(`${BASE_PATH}/statistics`);
+    revalidatePath("/", "layout");
 
     return NextResponse.json({ article: publishedArticle, compression: pdfCompression });
   } catch (err) {

@@ -8,6 +8,7 @@ import { OjsShell } from "@/components/peuradeun/OjsShell";
 import { EditorialDashboardClient } from "@/components/peuradeun/EditorialDashboardClient";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export const metadata: Metadata = {
   title: "Editorial & Submissions",
