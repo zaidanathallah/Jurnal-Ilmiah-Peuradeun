@@ -40,7 +40,7 @@ function getAllowedApiOrigins(req: NextRequest): Set<string> {
     allowed.add(`http://${host}`);
     allowed.add(`https://${host}`);
   }
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  const siteUrl = process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL;
   if (siteUrl) {
     try {
       allowed.add(new URL(siteUrl).origin);
@@ -53,6 +53,7 @@ function getAllowedApiOrigins(req: NextRequest): Set<string> {
 
 function applySecurityHeaders(req: NextRequest, res: NextResponse): NextResponse {
   res.headers.set("Content-Security-Policy", CSP_DIRECTIVES);
+  res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("X-Frame-Options", "SAMEORIGIN");
   res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -146,6 +147,25 @@ export async function middleware(req: NextRequest) {
       const loginUrl = new URL(`${BASE_PATH}/login`, req.url);
       loginUrl.searchParams.set("next", pathname);
       return applySecurityHeaders(req, NextResponse.redirect(loginUrl));
+    }
+  }
+
+  if (
+    pathname.startsWith("/api/emails/") ||
+    pathname === "/api/sync/status" ||
+    pathname === "/api/sync/clear-cache"
+  ) {
+    if (!session) {
+      return applySecurityHeaders(
+        req,
+        NextResponse.json({ error: "Authentication required." }, { status: 401 })
+      );
+    }
+    if (!isEditorialRole(session.role)) {
+      return applySecurityHeaders(
+        req,
+        NextResponse.json({ error: "Editorial privileges required." }, { status: 403 })
+      );
     }
   }
 

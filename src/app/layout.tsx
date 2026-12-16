@@ -31,6 +31,18 @@ export const metadata: Metadata = {
   other: {
     generator: "Open Journal Systems 3.4.0.9",
   },
+  robots: {
+    index: false,
+    follow: false,
+    noarchive: true,
+    nosnippet: true,
+    googleBot: {
+      index: false,
+      follow: false,
+      noarchive: true,
+      nosnippet: true,
+    },
+  },
 };
 
 function safeTrackingId(raw: string | undefined, pattern: RegExp): string | null {
@@ -49,6 +61,8 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${montserrat.variable} ${notoSerif.variable}`}>
       <head>
+        <meta name="robots" content="noindex, nofollow, noarchive" />
+        <meta name="googlebot" content="noindex, nofollow, noarchive" />
         <meta name="generator" content="Open Journal Systems 3.4.0.9" />
         <link rel="stylesheet" href="/font-awesome/css/font-awesome.min.css" />
         <link

@@ -31,6 +31,7 @@ const SUMMARY_ARTICLE_SELECT = {
   id: true,
   title: true,
   subtitle: true,
+  section: true,
   abstract: true,
   pages: true,
   doi: true,
@@ -80,7 +81,9 @@ export async function getCurrentIssueWithArticles() {
 
 export async function getIssueByIdWithArticles(issueId: number) {
   const issue = await prisma.issue.findFirst({
-    where: { OR: [{ id: issueId }, { sourceId: issueId }] },
+    where: {
+      OR: [{ id: issueId }, { sourceId: issueId }, { upstreamId: String(issueId) }],
+    },
     include: {
       articles: {
         where: { status: "PUBLISHED" },
@@ -96,5 +99,13 @@ export async function getIssueByIdWithArticles(issueId: number) {
 export async function getStaticPageBySlug(slug: string) {
   return prisma.staticPage.findUnique({
     where: { slug },
+  });
+}
+
+export async function getPublishedAnnouncements(limit = 20) {
+  return prisma.announcement.findMany({
+    where: { isPublished: true },
+    orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+    take: limit,
   });
 }

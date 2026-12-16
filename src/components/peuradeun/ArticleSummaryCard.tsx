@@ -7,6 +7,7 @@ export interface ArticleSummaryData {
   id: number;
   title: string;
   subtitle?: string | null;
+  section?: string | null;
   abstract: string;
   pages?: string | null;
   doi?: string | null;

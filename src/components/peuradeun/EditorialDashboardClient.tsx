@@ -17,9 +17,12 @@ import {
   ExternalLink,
   AlertCircle,
   Eye,
+  Mail,
+  RefreshCw,
 } from "lucide-react";
 import { BASE_PATH, SUBMISSION_CHECKLIST } from "@/lib/ojs-constants";
 import type { SessionPayload } from "@/lib/auth";
+import { EmailLogsTab, UpstreamSyncTab } from "./EditorialOpsTabs";
 
 export interface DashboardIssueOption {
   id: number;
@@ -100,6 +103,8 @@ const STATUS_BADGE: Record<string, string> = {
   DRAFT: "bg-gray-100 text-gray-700 border-gray-300",
   SUBMITTED: "bg-[#eceefc] text-[#0f14b6] border-[#c9cef7]",
   UNDER_REVIEW: "bg-[#fbf3dc] text-[#6b520a] border-[#e7cf86]",
+  ACCEPTED: "bg-[#e7f6ee] text-[#17784a] border-[#bfe3cf]",
+  REVISION_REQUIRED: "bg-orange-50 text-orange-700 border-orange-300",
   REVISIONS_REQUIRED: "bg-orange-50 text-orange-700 border-orange-300",
   COPYEDITING: "bg-indigo-50 text-indigo-700 border-indigo-300",
   PRODUCTION: "bg-purple-50 text-purple-700 border-purple-300",
@@ -128,7 +133,7 @@ export function EditorialDashboardClient({
     "SECTION_EDITOR",
   ].includes(session.role);
 
-  const [tab, setTab] = useState<"queue" | "wizard">("queue");
+  const [tab, setTab] = useState<"queue" | "wizard" | "emails" | "sync">("queue");
   const [articles, setArticles] = useState<DashboardArticle[]>(initialArticles);
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
   const [selectedId, setSelectedId] = useState<number | null>(initialArticles[0]?.id ?? null);
@@ -416,12 +421,38 @@ export function EditorialDashboardClient({
             <span>New Submission</span>
           </button>
           {isEditor && (
-            <Link
-              href={`${BASE_PATH}/manageIssues`}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#0f14b6] bg-white px-4 py-2 font-display text-xs font-bold text-[#0f14b6] no-underline hover:bg-[#eceefc]"
-            >
-              <span>Manage Issues</span>
-            </Link>
+            <>
+              <button
+                type="button"
+                onClick={() => setTab("emails")}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-display text-xs font-bold transition-colors ${
+                  tab === "emails"
+                    ? "bg-[#0f14b6] text-white"
+                    : "bg-white text-[#0f14b6] border border-[#c9cef7]"
+                }`}
+              >
+                <Mail size={14} />
+                <span>Email Logs &amp; Settings</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("sync")}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-display text-xs font-bold transition-colors ${
+                  tab === "sync"
+                    ? "bg-[#0f14b6] text-white"
+                    : "bg-white text-[#0f14b6] border border-[#c9cef7]"
+                }`}
+              >
+                <RefreshCw size={14} />
+                <span>Upstream Auto-Sync</span>
+              </button>
+              <Link
+                href={`${BASE_PATH}/manageIssues`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#0f14b6] bg-white px-4 py-2 font-display text-xs font-bold text-[#0f14b6] no-underline hover:bg-[#eceefc]"
+              >
+                <span>Manage Issues</span>
+              </Link>
+            </>
           )}
         </div>
       </div>
@@ -447,6 +478,8 @@ export function EditorialDashboardClient({
               "ALL",
               "SUBMITTED",
               "UNDER_REVIEW",
+              "ACCEPTED",
+              "REVISION_REQUIRED",
               "COPYEDITING",
               "PRODUCTION",
               "PUBLISHED",
@@ -581,8 +614,9 @@ export function EditorialDashboardClient({
                       <div className="flex flex-wrap gap-1.5 font-display text-[11px]">
                         {[
                           ["UNDER_REVIEW", "Send to Review"],
-                          ["REVISIONS_REQUIRED", "Request Revisions"],
-                          ["COPYEDITING", "Accept -> Copyediting"],
+                          ["REVISION_REQUIRED", "Request Revisions"],
+                          ["ACCEPTED", "Accept Submission"],
+                          ["COPYEDITING", "Move to Copyediting"],
                           ["PRODUCTION", "Send to Production"],
                           ["DECLINED", "Decline"],
                         ].map(([st, label]) => (
@@ -1233,6 +1267,13 @@ export function EditorialDashboardClient({
           )}
         </div>
       )}
+      {/* TAB 3: EMAIL LOGS & SETTINGS (Editors) */}
+      {tab === "emails" && isEditor && (
+        <EmailLogsTab defaultEmail={session.email} onFeedback={setFeedback} />
+      )}
+
+      {/* TAB 4: UPSTREAM AUTO-SYNC & STORAGE MONITOR (Editors) */}
+      {tab === "sync" && isEditor && <UpstreamSyncTab onFeedback={setFeedback} />}
     </div>
   );
 }

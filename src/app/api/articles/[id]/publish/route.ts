@@ -14,6 +14,7 @@ import {
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { publishArticleSchema } from "@/lib/validators";
+import { sendArticlePublishedEmail } from "@/lib/mailer";
 
 export async function POST(
   req: NextRequest,
@@ -271,6 +272,25 @@ export async function POST(
       issueId: issue.id,
       doi,
     });
+
+    const pdfGalleyRecord =
+      publishedArticle.galleys.find((g) => g.type === "PDF") || publishedArticle.galleys[0];
+
+    try {
+      await sendArticlePublishedEmail({
+        articleId: publishedArticle.id,
+        title: publishedArticle.title,
+        authors: publishedArticle.authors,
+        volume: issue.volume,
+        number: issue.number,
+        year: issue.year,
+        pages: publishedArticle.pages,
+        doi: publishedArticle.doi,
+        galleyId: pdfGalleyRecord?.id ?? null,
+      });
+    } catch {
+      // Logged internally
+    }
 
     revalidatePath(BASE_PATH);
     revalidatePath(`${BASE_PATH}/issue/current`);

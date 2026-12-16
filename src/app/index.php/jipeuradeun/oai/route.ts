@@ -42,6 +42,14 @@ export async function GET(req: NextRequest) {
 ${inner}
 </OAI-PMH>`;
 
+  const repoDomain = (() => {
+    try {
+      return `ojs.${new URL(origin).hostname}`;
+    } catch {
+      return "ojs.journal.scadindependent.com";
+    }
+  })();
+
   if (verb === "Identify") {
     return new NextResponse(
       wrap(`\t<Identify>
@@ -55,9 +63,9 @@ ${inner}
 \t\t<description>
 \t\t\t<oai-identifier xmlns="http://www.openarchives.org/OAI/2.0/oai-identifier">
 \t\t\t\t<scheme>oai</scheme>
-\t\t\t\t<repositoryIdentifier>ojs.journal.scadindependent.org</repositoryIdentifier>
+\t\t\t\t<repositoryIdentifier>${escapeXml(repoDomain)}</repositoryIdentifier>
 \t\t\t\t<delimiter>:</delimiter>
-\t\t\t\t<sampleIdentifier>oai:ojs.journal.scadindependent.org:article/1</sampleIdentifier>
+\t\t\t\t<sampleIdentifier>oai:${escapeXml(repoDomain)}:article/1</sampleIdentifier>
 \t\t\t</oai-identifier>
 \t\t</description>
 \t</Identify>`),
@@ -108,7 +116,7 @@ ${inner}
       .map((a) => {
         const dt = new Date(a.updatedAt || a.publishedAt || new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
         return `\t\t<header>
-\t\t\t<identifier>oai:ojs.journal.scadindependent.org:article/${a.id}</identifier>
+\t\t\t<identifier>oai:${escapeXml(repoDomain)}:article/${a.id}</identifier>
 \t\t\t<datestamp>${dt}</datestamp>
 \t\t\t<setSpec>jipeuradeun:ART</setSpec>
 \t\t</header>`;
@@ -168,6 +176,13 @@ function renderOaiRecord(
   const dt = new Date(article.updatedAt || article.publishedAt || new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
   const pubDate = (article.publishedAt ? new Date(article.publishedAt) : new Date()).toISOString().slice(0, 10);
   const articleUrl = `${origin}${BASE_PATH}/article/view/${article.id}`;
+  const repoDomain = (() => {
+    try {
+      return `ojs.${new URL(origin).hostname}`;
+    } catch {
+      return "ojs.journal.scadindependent.com";
+    }
+  })();
   const creators = article.authors
     .map((a) => `\t\t\t\t\t<dc:creator>${escapeXml(a.fullName)}</dc:creator>`)
     .join("\n");
@@ -179,8 +194,8 @@ function renderOaiRecord(
     : JOURNAL_META.title;
 
   return `\t\t<record>
-\t\t\t<header>
-\t\t\t\t<identifier>oai:ojs.journal.scadindependent.org:article/${article.id}</identifier>
+\t\t<header>
+\t\t\t\t<identifier>oai:${escapeXml(repoDomain)}:article/${article.id}</identifier>
 \t\t\t\t<datestamp>${dt}</datestamp>
 \t\t\t\t<setSpec>jipeuradeun:ART</setSpec>
 \t\t\t</header>

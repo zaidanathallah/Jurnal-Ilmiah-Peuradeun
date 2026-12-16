@@ -13,6 +13,11 @@ import {
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { updateArticleSchema } from "@/lib/validators";
+import {
+  sendEditorialDecisionEmail,
+  sendNewSubmissionEditorialAlert,
+  sendSubmissionAcknowledgementEmail,
+} from "@/lib/mailer";
 
 export async function GET(
   req: NextRequest,
@@ -236,7 +241,10 @@ export async function PATCH(
       if (d.doi !== undefined) updateData.doi = d.doi || null;
       if (d.pages !== undefined) updateData.pages = d.pages || null;
       if (d.issueId !== undefined) updateData.issueId = d.issueId || null;
-      if (d.status === "COPYEDITING" && !existing.acceptedAt) {
+      if (
+        (d.status === "COPYEDITING" || d.status === "ACCEPTED") &&
+        !existing.acceptedAt
+      ) {
         updateData.acceptedAt = new Date();
       }
     } else if (d.status === "SUBMITTED") {
@@ -348,6 +356,44 @@ export async function PATCH(
       revalidatePath(BASE_PATH);
       revalidatePath(`${BASE_PATH}/article/view/${articleId}`);
       revalidatePath(`${BASE_PATH}/issue/current`);
+    }
+
+    try {
+      if (existing.status === "DRAFT" && updated.status === "SUBMITTED") {
+        await Promise.all([
+          sendSubmissionAcknowledgementEmail({
+            articleId: updated.id,
+            title: updated.title,
+            authors: updated.authors,
+          }),
+          sendNewSubmissionEditorialAlert({
+            articleId: updated.id,
+            title: updated.title,
+            authors: updated.authors,
+            abstract: updated.abstract,
+          }),
+        ]);
+      } else if (
+        editorial &&
+        d.status &&
+        d.status !== existing.status &&
+        (d.status === "ACCEPTED" ||
+          d.status === "REVISION_REQUIRED" ||
+          d.status === "REVISIONS_REQUIRED" ||
+          d.status === "DECLINED")
+      ) {
+        const mappedDecision =
+          d.status === "REVISIONS_REQUIRED" ? "REVISION_REQUIRED" : d.status;
+        await sendEditorialDecisionEmail({
+          articleId: updated.id,
+          title: updated.title,
+          decision: mappedDecision,
+          authors: updated.authors,
+          notes: d.logNotes || null,
+        });
+      }
+    } catch {
+      // Mailer logs error cleanly into EmailLog
     }
 
     return NextResponse.json({ article: updated });

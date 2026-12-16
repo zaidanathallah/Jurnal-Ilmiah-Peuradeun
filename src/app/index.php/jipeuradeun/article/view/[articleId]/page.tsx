@@ -34,7 +34,11 @@ export async function generateMetadata({
 
   if (!article) return { title: "Article Not Found" };
 
-  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const siteBase = (
+    process.env.APP_BASE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "https://journal.scadindependent.com"
+  ).replace(/\/+$/, "");
   const articleUrl = `${siteBase}${BASE_PATH}/article/view/${article.id}`;
   const pdfGalley = article.galleys.find((g) => g.type === "PDF");
   const pdfUrl = pdfGalley
@@ -138,7 +142,11 @@ export default async function ArticleViewPage({
 
   const keywords = parseKeywords(article.keywords);
   const pdfGalley = article.galleys.find((g) => g.type === "PDF");
-  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const siteBase = (
+    process.env.APP_BASE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "https://journal.scadindependent.com"
+  ).replace(/\/+$/, "");
   const [pageStart, pageEnd] = (article.pages || "").split("-").map((s) => s.trim());
 
   const scholarlyJsonLd = {

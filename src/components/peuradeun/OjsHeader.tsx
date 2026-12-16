@@ -36,6 +36,7 @@ const ABOUT_DROPDOWN = [
   { label: "Journal Profile", href: `${BASE_PATH}/profile` },
   { label: "Editorial Team", href: `${BASE_PATH}/about/editorialTeam` },
   { label: "Reviewer", href: `${BASE_PATH}/reviewer` },
+  { label: "Announcements", href: `${BASE_PATH}/announcement` },
   { label: "Submissions", href: `${BASE_PATH}/about/submissions` },
   { label: "Privacy Statement", href: `${BASE_PATH}/about/privacy` },
   { label: "Contact", href: `${BASE_PATH}/about/contact` },

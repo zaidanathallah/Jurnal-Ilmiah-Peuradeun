@@ -12,6 +12,10 @@ import {
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { createArticleSchema } from "@/lib/validators";
+import {
+  sendNewSubmissionEditorialAlert,
+  sendSubmissionAcknowledgementEmail,
+} from "@/lib/mailer";
 
 export async function GET(req: NextRequest) {
   try {
@@ -305,6 +309,26 @@ export async function POST(req: NextRequest) {
         galleys: true,
       },
     });
+
+    if (article.status === "SUBMITTED") {
+      try {
+        await Promise.all([
+          sendSubmissionAcknowledgementEmail({
+            articleId: article.id,
+            title: article.title,
+            authors: article.authors,
+          }),
+          sendNewSubmissionEditorialAlert({
+            articleId: article.id,
+            title: article.title,
+            authors: article.authors,
+            abstract: article.abstract,
+          }),
+        ]);
+      } catch {
+        // Mailer already logs safely; do not fail submission creation
+      }
+    }
 
     return NextResponse.json({ article }, { status: 201 });
   } catch (err) {

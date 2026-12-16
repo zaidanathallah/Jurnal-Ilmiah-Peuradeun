@@ -64,8 +64,12 @@ export const JOURNAL_META = {
   accreditation: "Sinta 1 (SK Dirjen Diktiristek No. 72/E/KPT/2024, 1 April 2024)",
   licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
   licenseName: "Creative Commons Attribution-ShareAlike 4.0 International License",
-  adminEmail: "info.jip@scadindependent.org",
-  siteUrl: "https://www.journal.scadindependent.org/index.php/jipeuradeun",
+  adminEmail: "info.jip@scadindependent.com",
+  siteUrl: `${(
+    process.env.APP_BASE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "https://journal.scadindependent.com"
+  ).replace(/\/+$/, "")}/index.php/jipeuradeun`,
 };
 
 export interface IndexerBadge {

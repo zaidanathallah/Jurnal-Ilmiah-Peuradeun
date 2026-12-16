@@ -1,0 +1,58 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getCurrentSession, isEditorialRole } from "@/lib/auth";
+import { getStorageUsageStats } from "@/lib/storage";
+import { getUpstreamBaseUrl } from "@/lib/upstream-sync";
+import { safeApiError } from "@/lib/security";
+
+export async function GET() {
+  try {
+    const session = await getCurrentSession();
+    if (!session) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    if (!isEditorialRole(session.role)) {
+      return NextResponse.json({ error: "Editorial privileges required." }, { status: 403 });
+    }
+
+    const [
+      logs,
+      issuesTotal,
+      articlesTotal,
+      upstreamArticles,
+      localArticles,
+      authorsTotal,
+      announcementsTotal,
+      staticPagesTotal,
+      sectionsTotal,
+    ] = await Promise.all([
+      prisma.syncLog.findMany({ orderBy: [{ startedAt: "desc" }, { id: "desc" }], take: 30 }),
+      prisma.issue.count(),
+      prisma.article.count(),
+      prisma.article.count({ where: { sourceOrigin: "UPSTREAM" } }),
+      prisma.article.count({ where: { sourceOrigin: "LOCAL" } }),
+      prisma.articleAuthor.count(),
+      prisma.announcement.count(),
+      prisma.staticPage.count(),
+      prisma.section.count(),
+    ]);
+
+    return NextResponse.json({
+      upstreamBaseUrl: getUpstreamBaseUrl(),
+      counts: {
+        issuesTotal,
+        sectionsTotal,
+        articlesTotal,
+        upstreamArticles,
+        localArticles,
+        authorsTotal,
+        announcementsTotal,
+        staticPagesTotal,
+      },
+      storage: getStorageUsageStats(),
+      logs,
+    });
+  } catch (err) {
+    return safeApiError("api/sync/status GET", err, "Failed to read sync status.", 500);
+  }
+}

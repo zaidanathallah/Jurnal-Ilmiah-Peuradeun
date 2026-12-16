@@ -74,20 +74,33 @@ export function CurrentIssueSection({
         </div>
 
         <div className="sections">
-          <div className="section">
-            <h3>Articles</h3>
-            {issue.articles.length === 0 ? (
+          {issue.articles.length === 0 ? (
+            <div className="section">
+              <h3>Articles</h3>
               <p className="text-sm text-[#5d5f73] py-4">No articles published in this issue yet.</p>
-            ) : (
-              <ul className="cmp_article_list articles">
-                {issue.articles.map((article) => (
-                  <li key={article.id}>
-                    <ArticleSummaryCard article={article} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+            </div>
+          ) : (
+            (() => {
+              const groups = new Map<string, ArticleSummaryData[]>();
+              for (const art of issue.articles) {
+                const secTitle = (art.section || "Articles").trim() || "Articles";
+                if (!groups.has(secTitle)) groups.set(secTitle, []);
+                groups.get(secTitle)!.push(art);
+              }
+              return Array.from(groups.entries()).map(([secTitle, secArticles]) => (
+                <div key={secTitle} className="section">
+                  <h3>{secTitle}</h3>
+                  <ul className="cmp_article_list articles">
+                    {secArticles.map((article) => (
+                      <li key={article.id}>
+                        <ArticleSummaryCard article={article} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ));
+            })()
+          )}
         </div>
       </div>
 

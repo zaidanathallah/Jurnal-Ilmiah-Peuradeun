@@ -9,6 +9,7 @@ import {
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { reviewActionSchema } from "@/lib/validators";
+import { sendReviewerInvitationEmail } from "@/lib/mailer";
 
 export async function POST(req: NextRequest) {
   try {
@@ -61,10 +62,13 @@ export async function POST(req: NextRequest) {
       }
 
       const [articleRow, reviewerRow] = await Promise.all([
-        prisma.article.findUnique({ where: { id: d.articleId }, select: { id: true } }),
+        prisma.article.findUnique({
+          where: { id: d.articleId },
+          select: { id: true, title: true, abstract: true },
+        }),
         prisma.user.findUnique({
           where: { id: d.reviewerId },
-          select: { id: true, fullName: true, isActive: true },
+          select: { id: true, fullName: true, email: true, isActive: true },
         }),
       ]);
       if (!articleRow || !reviewerRow || !reviewerRow.isActive) {
@@ -99,6 +103,19 @@ export async function POST(req: NextRequest) {
           action: `Assigned reviewer ${assignment.reviewer.fullName}`,
         },
       });
+
+      try {
+        await sendReviewerInvitationEmail({
+          articleId: articleRow.id,
+          title: articleRow.title,
+          abstract: articleRow.abstract,
+          reviewerName: reviewerRow.fullName,
+          reviewerEmail: reviewerRow.email,
+          dueDate,
+        });
+      } catch {
+        // Logged internally
+      }
 
       return NextResponse.json({ assignment }, { status: 201 });
     }

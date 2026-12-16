@@ -36,8 +36,14 @@ pnpm-debug.log*
 
 # Runtime storage / temp uploads / test artifacts
 storage/
+storage/pdf-cache/
 playwright-report/
 test-results/
+
+# cPanel deployment artifacts & DB dumps
+deploy-cpanel/
+deploy-cpanel.zip
+database-synced.sql
 
 # OS & Editor
 .DS_Store

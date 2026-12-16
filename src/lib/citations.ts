@@ -118,7 +118,20 @@ export function formatCitation(article: CitableArticle, format: CitationFormat):
   }
 }
 
-export function generateBibtex(article: CitableArticle, baseUrl = "https://www.journal.scadindependent.org"): string {
+function resolveCitationBaseUrl(explicit?: string): string {
+  if (explicit) return explicit.replace(/\/+$/, "");
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin;
+  }
+  return (
+    process.env.APP_BASE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "https://journal.scadindependent.com"
+  ).replace(/\/+$/, "");
+}
+
+export function generateBibtex(article: CitableArticle, baseUrl?: string): string {
+  const origin = resolveCitationBaseUrl(baseUrl);
   const year =
     article.year ??
     (article.publishedAt ? new Date(article.publishedAt).getFullYear() : 2026);
@@ -144,14 +157,15 @@ export function generateBibtex(article: CitableArticle, baseUrl = "https://www.j
     `  pages   = {${article.pages || "1-20"}},`,
     `  issn    = {2443-2067},`,
     article.doi ? `  doi     = {${article.doi}},` : null,
-    `  url     = {${baseUrl}/index.php/jipeuradeun/article/view/${article.id}}`,
+    `  url     = {${origin}/index.php/jipeuradeun/article/view/${article.id}}`,
     `}`,
   ].filter(Boolean);
 
   return lines.join("\n");
 }
 
-export function generateRis(article: CitableArticle, baseUrl = "https://www.journal.scadindependent.org"): string {
+export function generateRis(article: CitableArticle, baseUrl?: string): string {
+  const origin = resolveCitationBaseUrl(baseUrl);
   const year =
     article.year ??
     (article.publishedAt ? new Date(article.publishedAt).getFullYear() : 2026);

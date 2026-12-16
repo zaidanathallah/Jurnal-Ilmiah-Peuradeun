@@ -147,10 +147,15 @@ export async function stampGalleyMetadata(
     const pagesText = `Pages: ${meta.pages}`;
     const doiText = meta.doi.startsWith("http") ? meta.doi : `https://doi.org/${meta.doi}`;
     const pubDateText = formatReadableDate(meta.publishedDate);
+    const baseUrl = (
+      process.env.APP_BASE_URL ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      "https://journal.scadindependent.com"
+    ).replace(/\/+$/, "");
     const articleUrl =
       meta.articleUrl ||
       (meta.articleId
-        ? `https://www.journal.scadindependent.org/index.php/jipeuradeun/article/view/${meta.articleId}`
+        ? `${baseUrl}/index.php/jipeuradeun/article/view/${meta.articleId}`
         : "");
 
     let replacedDraftPlaceholders = false;
