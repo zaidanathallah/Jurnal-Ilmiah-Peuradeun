@@ -7,6 +7,7 @@ import {
   signSessionToken,
 } from "@/lib/auth";
 import { OJS_COUNTRIES } from "@/lib/ojs-countries";
+import { sendRegistrationConfirmationEmail } from "@/lib/mailer";
 import { checkRateLimit, getClientIp, logSecurityEvent } from "@/lib/security";
 import { registerSchema } from "@/lib/validators";
 
@@ -98,6 +99,16 @@ export async function POST(req: NextRequest) {
     userId: created.id,
     username: created.username,
   });
+
+  try {
+    await sendRegistrationConfirmationEmail({
+      to: created.email,
+      fullName: created.fullName,
+      username: created.username,
+    });
+  } catch (err) {
+    console.error("[register] non-fatal welcome email error:", err);
+  }
 
   const res = NextResponse.json({ user: created }, { status: 201 });
   res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(req));

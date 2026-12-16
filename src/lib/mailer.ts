@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { BASE_PATH, JOURNAL_META } from "./ojs-constants";
 
 export type OjsEmailType =
+  | "REGISTRATION_CONFIRMATION"
   | "SUBMISSION_ACKNOWLEDGEMENT"
   | "NEW_SUBMISSION_ALERT"
   | "REVIEWER_INVITATION"
@@ -701,6 +702,58 @@ export async function sendPasswordResetEmail(opts: {
 
   return sendAndLogEmail({
     type: "PASSWORD_RESET",
+    articleId: null,
+    to: [opts.to],
+    subject,
+    text,
+    html,
+  });
+}
+
+export async function sendRegistrationConfirmationEmail(opts: {
+  to: string;
+  fullName: string;
+  username: string;
+}) {
+  const homeUrl = getJournalHomeUrl();
+  const loginUrl = `${homeUrl}/login`;
+  const subject = "User Registration — Jurnal Ilmiah Peuradeun (JIP)";
+  const text = [
+    `Dear ${opts.fullName},`,
+    "",
+    "You have now been registered as a user with Jurnal Ilmiah Peuradeun (JIP). We have included your username in this email, which you need for all work with this journal through its website.",
+    "",
+    `Username: ${opts.username}`,
+    `Login URL: ${loginUrl}`,
+    "",
+    "If you have any questions or would like to update your profile, please log in and contact the Editorial Team.",
+    "",
+    "Thank you,",
+    "Editorial Team",
+    "Jurnal Ilmiah Peuradeun (JIP)",
+    homeUrl,
+  ].join("\n");
+
+  const html = renderOjsEmailHtml({
+    badge: "Account Registration Confirmation",
+    heading: "Welcome to Jurnal Ilmiah Peuradeun (JIP)",
+    bodyParagraphsHtml: [
+      `<p>Dear <strong>${escapeHtml(opts.fullName)}</strong>,</p>`,
+      `<p>You have successfully registered an account with <strong>Jurnal Ilmiah Peuradeun (JIP)</strong>. Please keep your username below for signing in, submitting manuscripts, or participating in peer review:</p>`,
+      `<div style="background:#f7f7fd;border:1px solid #dcdff3;border-radius:10px;padding:14px;margin:14px 0;font-size:13.5px;">
+        <div><strong>Username:</strong> ${escapeHtml(opts.username)}</div>
+        <div style="margin-top:4px;"><strong>Journal Portal:</strong> <a href="${escapeHtml(
+          loginUrl
+        )}" style="color:#0f14b6;">${escapeHtml(loginUrl)}</a></div>
+      </div>`,
+      `<p>For your account security, we do not send passwords by email. If you ever forget your password, you may request a reset link from the login page.</p>`,
+    ],
+    ctaLabel: "Login to Journal Portal",
+    ctaUrl: loginUrl,
+  });
+
+  return sendAndLogEmail({
+    type: "REGISTRATION_CONFIRMATION",
     articleId: null,
     to: [opts.to],
     subject,
