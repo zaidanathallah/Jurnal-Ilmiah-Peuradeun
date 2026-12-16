@@ -201,6 +201,21 @@ export async function middleware(req: NextRequest) {
     }
   }
 
+  if (pathname.startsWith("/api/uploads")) {
+    if (!session) {
+      return applySecurityHeaders(
+        req,
+        NextResponse.json({ error: "Authentication required." }, { status: 401 })
+      );
+    }
+    if (!isEditorialRole(session.role)) {
+      return applySecurityHeaders(
+        req,
+        NextResponse.json({ error: "Editorial privileges required." }, { status: 403 })
+      );
+    }
+  }
+
   if (pathname.startsWith("/api/issues") && req.method !== "GET") {
     if (!session) {
       return applySecurityHeaders(
@@ -218,6 +233,8 @@ export async function middleware(req: NextRequest) {
 
   if (
     (pathname.startsWith("/api/articles") && req.method !== "GET") ||
+    (pathname.startsWith("/api/issues") && req.method !== "GET") ||
+    pathname.startsWith("/api/uploads") ||
     pathname.startsWith("/api/reviews")
   ) {
     if (!session) {
@@ -227,11 +244,11 @@ export async function middleware(req: NextRequest) {
       );
     }
     const cl = Number(req.headers.get("content-length") || "0");
-    if (cl > 16 * 1024 * 1024) {
+    if (cl > 11 * 1024 * 1024) {
       return applySecurityHeaders(
         req,
         NextResponse.json(
-          { error: "Upload exceeds maximum allowed size (15 MB)." },
+          { error: "Upload exceeds maximum allowed size (10 MB)." },
           { status: 413 }
         )
       );

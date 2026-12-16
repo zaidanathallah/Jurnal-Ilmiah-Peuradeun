@@ -16,7 +16,7 @@ export interface EmailAuthorTarget {
   isCorresponding?: boolean;
 }
 
-const MAX_EMAIL_LOGS = 500;
+const MAX_EMAIL_LOGS = 300;
 const PLACEHOLDER_HOSTS = new Set(["", "smtp.example.com", "localhost.localdomain"]);
 const PLACEHOLDER_PASSWORDS = new Set(["", "replace-with-smtp-password", "changeme"]);
 

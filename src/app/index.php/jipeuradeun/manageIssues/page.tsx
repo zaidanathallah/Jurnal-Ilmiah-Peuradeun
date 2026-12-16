@@ -50,6 +50,7 @@ export default async function ManageIssuesPage() {
           year: i.year,
           title: i.title,
           publishedAt: i.publishedAt ? i.publishedAt.toISOString() : null,
+          coverImage: i.coverImage,
           isPublished: i.isPublished,
           isCurrent: i.isCurrent,
           articleCount: i._count.articles,

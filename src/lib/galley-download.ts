@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import {
   enforcePdfCacheLruBudget,
+  getPdfCacheMaxBytes,
   getSafeCacheTargetPath,
   nodeStreamToWebReadable,
   resolveStoragePath,
@@ -50,7 +51,7 @@ function buildPdfResponseHeaders(opts: {
   inline: boolean;
   fileName: string;
   contentLength?: number;
-  cacheState: "HIT_LOCAL" | "HIT_CACHE" | "STREAMED_CACHED";
+  cacheState: "HIT_LOCAL" | "HIT_CACHE" | "STREAMED_CACHED" | "STREAMED_NO_CACHE";
 }): HeadersInit {
   const headers: Record<string, string> = {
     "Content-Type": "application/pdf",
@@ -137,24 +138,26 @@ async function streamUpstreamPdfWithLruCache(opts: {
 
   const targetName =
     opts.fileNameHint || `jip-art-${opts.articleId}-gal-${opts.galleyId}.pdf`;
+  const maxCacheBytes = getPdfCacheMaxBytes();
+  const pureStreamOnly = maxCacheBytes === 0;
   const { absPath, relPath, safeName } = getSafeCacheTargetPath(targetName);
   const tmpAbs = path.join(
     path.dirname(absPath),
     `.tmp-${opts.galleyId}-${Date.now()}.pdf`
   );
-  const fileWrite = fs.createWriteStream(tmpAbs);
+  const fileWrite = pureStreamOnly ? null : fs.createWriteStream(tmpAbs);
   let aborted = false;
   let totalWritten = 0;
 
   const cleanupTmp = () => {
     aborted = true;
     try {
-      fileWrite.destroy();
+      fileWrite?.destroy();
     } catch {
       // ignore
     }
     try {
-      if (fs.existsSync(tmpAbs)) fs.unlinkSync(tmpAbs);
+      if (!pureStreamOnly && fs.existsSync(tmpAbs)) fs.unlinkSync(tmpAbs);
     } catch {
       // ignore
     }
@@ -163,45 +166,47 @@ async function streamUpstreamPdfWithLruCache(opts: {
   const webStream = new ReadableStream<Uint8Array>({
     start(controller) {
       totalWritten += firstChunk.length;
-      fileWrite.write(firstChunk);
+      fileWrite?.write(firstChunk);
       controller.enqueue(new Uint8Array(firstChunk));
     },
     async pull(controller) {
       try {
         const { done, value } = await reader.read();
         if (done) {
-          fileWrite.end(() => {
-            if (aborted) return;
-            try {
-              fs.renameSync(tmpAbs, absPath);
-              const now = new Date();
-              void (async () => {
-                try {
-                  await prisma.articleGalley.update({
-                    where: { id: opts.galleyId },
-                    data: {
-                      filePath: relPath,
-                      fileName: safeName,
-                      fileSize: totalWritten,
-                      cachedAt: now,
-                      lastAccessedAt: now,
-                    },
-                  });
-                  const lru = enforcePdfCacheLruBudget();
-                  if (lru.evictedRelPaths.length > 0) {
-                    await prisma.articleGalley.updateMany({
-                      where: { filePath: { in: lru.evictedRelPaths } },
-                      data: { filePath: null },
+          if (fileWrite) {
+            fileWrite.end(() => {
+              if (aborted) return;
+              try {
+                fs.renameSync(tmpAbs, absPath);
+                const now = new Date();
+                void (async () => {
+                  try {
+                    await prisma.articleGalley.update({
+                      where: { id: opts.galleyId },
+                      data: {
+                        filePath: relPath,
+                        fileName: safeName,
+                        fileSize: totalWritten,
+                        cachedAt: now,
+                        lastAccessedAt: now,
+                      },
                     });
+                    const lru = enforcePdfCacheLruBudget();
+                    if (lru.evictedRelPaths.length > 0) {
+                      await prisma.articleGalley.updateMany({
+                        where: { filePath: { in: lru.evictedRelPaths } },
+                        data: { filePath: null },
+                      });
+                    }
+                  } catch {
+                    // Ignore metadata sync error
                   }
-                } catch {
-                  // Ignore metadata sync error
-                }
-              })();
-            } catch {
-              cleanupTmp();
-            }
-          });
+                })();
+              } catch {
+                cleanupTmp();
+              }
+            });
+          }
           controller.close();
           return;
         }
@@ -214,7 +219,7 @@ async function streamUpstreamPdfWithLruCache(opts: {
             await reader.cancel().catch(() => {});
             return;
           }
-          fileWrite.write(Buffer.from(value));
+          fileWrite?.write(Buffer.from(value));
           controller.enqueue(value);
         }
       } catch (err) {
@@ -236,7 +241,7 @@ async function streamUpstreamPdfWithLruCache(opts: {
       inline: opts.inline,
       fileName: safeName,
       contentLength: headerLen > 0 ? headerLen : undefined,
-      cacheState: "STREAMED_CACHED",
+      cacheState: pureStreamOnly ? "STREAMED_NO_CACHE" : "STREAMED_CACHED",
     }),
   });
 }

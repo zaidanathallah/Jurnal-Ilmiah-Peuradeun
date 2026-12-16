@@ -2,14 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
-import { inspectPdfBuffer } from "@/lib/pdf-engine";
-import { saveStorageFile } from "@/lib/storage";
+import { processUploadedArticleDocument, type ProcessedArticleDocument } from "@/lib/upload-pipeline";
 import { BASE_PATH } from "@/lib/ojs-constants";
 import {
   getClientIp,
   logSecurityEvent,
   safeApiError,
-  validateUploadedDocument,
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { updateArticleSchema } from "@/lib/validators";
@@ -128,9 +126,9 @@ export async function PATCH(
     }
 
     const cl = Number(req.headers.get("content-length") || "0");
-    if (cl > 16 * 1024 * 1024) {
+    if (cl > 11 * 1024 * 1024) {
       return NextResponse.json(
-        { error: "Upload exceeds maximum allowed size (15 MB)." },
+        { error: "Upload exceeds maximum allowed size (10 MB)." },
         { status: 413 }
       );
     }
@@ -188,38 +186,34 @@ export async function PATCH(
     let uploadedGalleySize = 0;
     let uploadedPageCount = 0;
     let extractedFullText: string | null = null;
+    let compressionMeta: ProcessedArticleDocument | null = null;
 
     if (uploadedFile) {
       const isGalley = d.fileKind === "GALLEY";
-      const validated = await validateUploadedDocument(uploadedFile, {
+      const processed = await processUploadedArticleDocument(uploadedFile, {
         allowedKinds: isGalley ? ["PDF"] : ["PDF", "DOCX"],
+        destSubdir: isGalley ? "galleys" : "manuscripts",
+        fileNamePrefix: `article-${articleId}-${Date.now()}`,
       });
-      if (!validated.ok) {
+      if (!processed.ok) {
         logSecurityEvent("INVALID_UPLOAD", {
           ip: getClientIp(req),
           userId: session.userId,
           fileName: uploadedFile.name,
-          reason: validated.error,
+          reason: processed.error,
         });
-        return NextResponse.json({ error: validated.error }, { status: validated.status });
+        return NextResponse.json({ error: processed.error }, { status: processed.status });
       }
 
-      const targetSubdir = isGalley ? "galleys" : "manuscripts";
-      const fileName = `article-${articleId}-${Date.now()}-${validated.safeFileName}`;
-      uploadedGalleyPath = saveStorageFile(targetSubdir, fileName, validated.buffer);
-      uploadedGalleyName = validated.safeFileName;
-      uploadedGalleySize = validated.buffer.length;
+      compressionMeta = processed.doc;
+      uploadedGalleyPath = processed.doc.relPath;
+      uploadedGalleyName = processed.doc.fileName;
+      uploadedGalleySize = processed.doc.compressedBytes;
+      uploadedPageCount = processed.doc.pageCount;
+      extractedFullText = processed.doc.fullTextIndex;
 
-      if (validated.kind === "PDF") {
-        try {
-          const inspected = await inspectPdfBuffer(validated.buffer);
-          uploadedPageCount = inspected.pageCount;
-          extractedFullText = inspected.fullText.slice(0, 120000);
-        } catch {
-          if (isGalley) {
-            return NextResponse.json({ error: "Corrupted or unreadable PDF galley." }, { status: 400 });
-          }
-        }
+      if (isGalley && processed.doc.kind === "PDF" && uploadedPageCount === 0) {
+        return NextResponse.json({ error: "Corrupted or unreadable PDF galley." }, { status: 400 });
       }
     }
 
@@ -396,7 +390,18 @@ export async function PATCH(
       // Mailer logs error cleanly into EmailLog
     }
 
-    return NextResponse.json({ article: updated });
+    return NextResponse.json({
+      article: updated,
+      compression: compressionMeta
+        ? {
+            originalBytes: compressionMeta.originalBytes,
+            compressedBytes: compressionMeta.compressedBytes,
+            savingsPct: compressionMeta.savingsPct,
+            summary: compressionMeta.compressionSummary,
+            pdfDetails: compressionMeta.pdfDetails,
+          }
+        : null,
+    });
   } catch (err) {
     return safeApiError("api/articles/[id] PATCH", err, "Failed to update submission.", 500);
   }

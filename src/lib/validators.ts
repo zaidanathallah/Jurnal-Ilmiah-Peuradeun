@@ -131,8 +131,15 @@ export const createIssueSchema = z.object({
   year: z.coerce.number().int().min(1990).max(2100),
   title: z.string().trim().max(400).optional(),
   description: z.string().trim().max(5000).optional().nullable(),
-  isCurrent: z.boolean().optional(),
-  isPublished: z.boolean().optional(),
+  coverImage: z
+    .string()
+    .trim()
+    .max(450)
+    .regex(/^\/(uploads|images)\/[a-zA-Z0-9._/-]+$/, "Invalid local cover path.")
+    .optional()
+    .nullable(),
+  isCurrent: z.union([z.boolean(), z.enum(["true", "false"])]).optional(),
+  isPublished: z.union([z.boolean(), z.enum(["true", "false"])]).optional(),
   publishedAt: z.string().trim().max(40).optional(),
 });
 
@@ -142,8 +149,15 @@ export const updateIssueSchema = z.object({
   year: z.coerce.number().int().min(1990).max(2100).optional(),
   title: z.string().trim().min(3).max(400).optional(),
   description: z.string().trim().max(5000).optional().nullable(),
-  isCurrent: z.boolean().optional(),
-  isPublished: z.boolean().optional(),
+  coverImage: z
+    .string()
+    .trim()
+    .max(450)
+    .regex(/^\/(uploads|images)\/[a-zA-Z0-9._/-]+$/, "Invalid local cover path.")
+    .optional()
+    .nullable(),
+  isCurrent: z.union([z.boolean(), z.enum(["true", "false"])]).optional(),
+  isPublished: z.union([z.boolean(), z.enum(["true", "false"])]).optional(),
   publishedAt: z.string().trim().max(40).optional().nullable(),
 });
 

@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isManagerRole } from "@/lib/auth";
 import { BASE_PATH } from "@/lib/ojs-constants";
+import { processUploadedImageFile, type ProcessedUploadedImage } from "@/lib/upload-pipeline";
 import {
   getClientIp,
   logSecurityEvent,
@@ -40,11 +41,54 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid issue ID." }, { status: 400 });
     }
 
-    let rawBody: unknown;
-    try {
-      rawBody = await req.json();
-    } catch {
-      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    const contentType = req.headers.get("content-type") || "";
+    let rawBody: Record<string, unknown> = {};
+    let uploadedCover: ProcessedUploadedImage | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const cl = Number(req.headers.get("content-length") || "0");
+      if (cl > 11 * 1024 * 1024) {
+        return NextResponse.json(
+          { error: "Upload exceeds maximum allowed size (10 MB)." },
+          { status: 413 }
+        );
+      }
+      let formData: FormData;
+      try {
+        formData = await req.formData();
+      } catch {
+        return NextResponse.json({ error: "Invalid multipart form data." }, { status: 400 });
+      }
+      const rawJson = formData.get("payload");
+      if (typeof rawJson === "string") {
+        try {
+          rawBody = JSON.parse(rawJson);
+        } catch {
+          return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+        }
+      } else {
+        for (const [k, v] of formData.entries()) {
+          if (typeof v === "string") rawBody[k] = v;
+        }
+      }
+
+      const coverFile = formData.get("cover") || formData.get("file");
+      if (coverFile instanceof File && coverFile.size > 0) {
+        const imgRes = await processUploadedImageFile(coverFile, {
+          kind: "cover",
+          fileNamePrefix: `issue-${issueId}`,
+        });
+        if (!imgRes.ok) {
+          return NextResponse.json({ error: imgRes.error }, { status: imgRes.status });
+        }
+        uploadedCover = imgRes.image;
+      }
+    } else {
+      try {
+        rawBody = await req.json();
+      } catch {
+        return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+      }
     }
 
     const parsed = updateIssueSchema.safeParse(rawBody);
@@ -56,7 +100,12 @@ export async function PATCH(
     }
 
     const d = parsed.data;
-    if (d.isCurrent === true) {
+    const isCurrentBool =
+      d.isCurrent === undefined ? undefined : d.isCurrent === true || d.isCurrent === "true";
+    const isPublishedBool =
+      d.isPublished === undefined ? undefined : d.isPublished === true || d.isPublished === "true";
+
+    if (isCurrentBool === true) {
       await prisma.issue.updateMany({ data: { isCurrent: false } });
     }
 
@@ -66,8 +115,10 @@ export async function PATCH(
     if (d.year !== undefined) data.year = d.year;
     if (d.title !== undefined) data.title = d.title;
     if (d.description !== undefined) data.description = d.description ? d.description.trim() : null;
-    if (d.isCurrent !== undefined) data.isCurrent = d.isCurrent;
-    if (d.isPublished !== undefined) data.isPublished = d.isPublished;
+    if (uploadedCover?.publicUrl) data.coverImage = uploadedCover.publicUrl;
+    else if (d.coverImage) data.coverImage = d.coverImage;
+    if (isCurrentBool !== undefined) data.isCurrent = isCurrentBool;
+    if (isPublishedBool !== undefined) data.isPublished = isPublishedBool;
     if (d.publishedAt !== undefined) {
       data.publishedAt = d.publishedAt ? parseSafeDate(d.publishedAt) : null;
     }
@@ -88,7 +139,7 @@ export async function PATCH(
     revalidatePath(`${BASE_PATH}/issue/current`);
     revalidatePath(`${BASE_PATH}/issue/archive`);
     revalidatePath(`${BASE_PATH}/issue/view/${issueId}`);
-    return NextResponse.json({ issue });
+    return NextResponse.json({ issue, coverCompression: uploadedCover });
   } catch (err) {
     return safeApiError("api/issues/[id] PATCH", err, "Failed to update issue.", 500);
   }

@@ -324,6 +324,9 @@ export async function stampGalleyMetadata(
     }
   }
 
-  const pdfBytes = await pdfDoc.save();
+  const pdfBytes = await pdfDoc.save({
+    useObjectStreams: true,
+    objectsPerTick: 50,
+  });
   return { pdfBytes, pageCount };
 }

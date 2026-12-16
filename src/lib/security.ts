@@ -1,9 +1,11 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import sanitizeHtml from "sanitize-html";
 
-export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // Strict 10 MB cap for <= 1 GB RAM hosting
 
 const DANGEROUS_EXTENSIONS = new Set([
   ".exe",
@@ -257,14 +259,84 @@ export function isZipMagicBytes(buf: Buffer | Uint8Array): boolean {
   );
 }
 
-export async function validateUploadedDocument(
+function hasActiveScriptHeader(headBuf: Buffer): boolean {
+  const headAscii = headBuf.subarray(0, 64).toString("utf8").trimStart().toLowerCase();
+  const isExeMz = headBuf.length >= 2 && headBuf[0] === 0x4d && headBuf[1] === 0x5a;
+  const isElf =
+    headBuf.length >= 4 &&
+    headBuf[0] === 0x7f &&
+    headBuf[1] === 0x45 &&
+    headBuf[2] === 0x4c &&
+    headBuf[3] === 0x46;
+  return (
+    isExeMz ||
+    isElf ||
+    headAscii.startsWith("<?php") ||
+    headAscii.startsWith("<script") ||
+    headAscii.startsWith("<!doctype html") ||
+    headAscii.startsWith("<html") ||
+    headAscii.startsWith("<svg") ||
+    headAscii.startsWith("#!/")
+  );
+}
+
+export function isImageMagicBytes(buf: Buffer | Uint8Array): "jpg" | "png" | "webp" | "gif" | null {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpg";
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "png";
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return "gif";
+  if (
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50
+  ) {
+    return "webp";
+  }
+  return null;
+}
+
+function validateFilenameMeta(rawNameRaw: string): { safeFileName: string; ext: string } | { error: string } {
+  const rawName = (rawNameRaw || "").replace(/\0/g, "");
+  const baseName = path.basename(rawName);
+  if (!baseName || rawName.includes("..") || rawName.includes("/") || rawName.includes("\\")) {
+    return { error: "Invalid filename." };
+  }
+  const lowerName = baseName.toLowerCase();
+  const ext = path.extname(lowerName);
+  if (!ext || DANGEROUS_EXTENSIONS.has(ext)) {
+    return { error: `Disallowed file extension: ${ext || "none"}.` };
+  }
+  const nameSegments = lowerName.split(".");
+  if (nameSegments.length > 2) {
+    for (const seg of nameSegments.slice(0, -1)) {
+      if (DANGEROUS_EXTENSIONS.has(`.${seg}`)) {
+        return { error: "Suspicious multi-extension filename rejected." };
+      }
+    }
+  }
+  return {
+    safeFileName: baseName.replace(/[^a-zA-Z0-9._-]/g, "_"),
+    ext,
+  };
+}
+
+/**
+ * Streams an uploaded Web File directly to a temporary file on disk using ReadableStream,
+ * verifying dangerous headers/magic bytes on the first chunk without holding the entire upload in RAM.
+ */
+async function streamUploadedFileToTemp(
   file: File,
-  opts: { allowedKinds: Array<"PDF" | "DOCX">; maxBytes?: number }
+  maxBytes: number,
+  verifyHeader: (headBuf: Buffer) => string | null
 ): Promise<
-  | { ok: true; buffer: Buffer; kind: "PDF" | "DOCX"; safeFileName: string }
+  | { ok: true; tmpPath: string; totalBytes: number }
   | { ok: false; error: string; status: number }
 > {
-  const maxBytes = opts.maxBytes ?? MAX_UPLOAD_BYTES;
   if (!file || file.size <= 0) {
     return { ok: false, error: "Uploaded file is empty.", status: 400 };
   }
@@ -276,70 +348,131 @@ export async function validateUploadedDocument(
     };
   }
 
-  const rawName = (file.name || "").replace(/\0/g, "");
-  const baseName = path.basename(rawName);
-  if (!baseName || rawName.includes("..") || rawName.includes("/") || rawName.includes("\\")) {
-    return { ok: false, error: "Invalid filename.", status: 400 };
-  }
+  const tmpPath = path.join(
+    os.tmpdir(),
+    `jip-up-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}.tmp`
+  );
+  const reader = file.stream().getReader();
+  const ws = fs.createWriteStream(tmpPath);
+  const headChunks: Buffer[] = [];
+  let headBytes = 0;
+  let headerChecked = false;
+  let totalBytes = 0;
 
-  const lowerName = baseName.toLowerCase();
-  const ext = path.extname(lowerName);
-  if (!ext || DANGEROUS_EXTENSIONS.has(ext)) {
-    return { ok: false, error: `Disallowed file extension: ${ext || "none"}.`, status: 400 };
-  }
+  const cleanup = () => {
+    try {
+      ws.destroy();
+    } catch {
+      // ignore
+    }
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore
+    }
+  };
 
-  // Reject embedded dangerous double extensions like payload.php.pdf or shell.exe.pdf
-  const nameSegments = lowerName.split(".");
-  if (nameSegments.length > 2) {
-    for (const seg of nameSegments.slice(0, -1)) {
-      if (DANGEROUS_EXTENSIONS.has(`.${seg}`)) {
-        return { ok: false, error: "Suspicious multi-extension filename rejected.", status: 400 };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.length === 0) continue;
+
+      totalBytes += value.length;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        cleanup();
+        return {
+          ok: false,
+          error: `File exceeds maximum allowed size (${Math.round(maxBytes / (1024 * 1024))} MB).`,
+          status: 413,
+        };
+      }
+
+      const chunkBuf = Buffer.from(value);
+      if (!headerChecked) {
+        headChunks.push(chunkBuf.subarray(0, Math.max(0, 64 - headBytes)));
+        headBytes += chunkBuf.length;
+        if (headBytes >= 16) {
+          const headBuf = Buffer.concat(headChunks);
+          const headerErr = verifyHeader(headBuf);
+          if (headerErr) {
+            await reader.cancel().catch(() => {});
+            cleanup();
+            return { ok: false, error: headerErr, status: 400 };
+          }
+          headerChecked = true;
+          headChunks.length = 0;
+        }
+      }
+
+      if (!ws.write(chunkBuf)) {
+        await new Promise<void>((resolve, reject) => {
+          ws.once("drain", resolve);
+          ws.once("error", reject);
+        });
       }
     }
+
+    if (!headerChecked) {
+      const headBuf = Buffer.concat(headChunks);
+      const headerErr = verifyHeader(headBuf);
+      if (headerErr) {
+        cleanup();
+        return { ok: false, error: headerErr, status: 400 };
+      }
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      ws.on("finish", resolve);
+      ws.on("error", reject);
+      ws.end();
+    });
+
+    if (totalBytes <= 0) {
+      cleanup();
+      return { ok: false, error: "Uploaded file is empty.", status: 400 };
+    }
+
+    return { ok: true, tmpPath, totalBytes };
+  } catch {
+    await reader.cancel().catch(() => {});
+    cleanup();
+    return { ok: false, error: "Failed to stream uploaded file.", status: 400 };
+  }
+}
+
+export async function streamAndValidateUploadedDocument(
+  file: File,
+  opts: { allowedKinds: Array<"PDF" | "DOCX">; maxBytes?: number }
+): Promise<
+  | { ok: true; tmpPath: string; totalBytes: number; kind: "PDF" | "DOCX"; safeFileName: string }
+  | { ok: false; error: string; status: number }
+> {
+  const maxBytes = opts.maxBytes ?? MAX_UPLOAD_BYTES;
+  const nameMeta = validateFilenameMeta(file?.name || "");
+  if ("error" in nameMeta) {
+    return { ok: false, error: nameMeta.error, status: 400 };
   }
 
   const mime = (file.type || "").toLowerCase();
-  const buffer = Buffer.from(await file.arrayBuffer());
+  const isPdfExt = nameMeta.ext === ".pdf" && opts.allowedKinds.includes("PDF");
+  const isDocxExt = nameMeta.ext === ".docx" && opts.allowedKinds.includes("DOCX");
 
-  // Reject executable / HTML / script headers regardless of filename
-  const headAscii = buffer.subarray(0, 64).toString("utf8").trimStart().toLowerCase();
-  const isExeMz = buffer.length >= 2 && buffer[0] === 0x4d && buffer[1] === 0x5a;
-  const isElf =
-    buffer.length >= 4 &&
-    buffer[0] === 0x7f &&
-    buffer[1] === 0x45 &&
-    buffer[2] === 0x4c &&
-    buffer[3] === 0x46;
-  if (
-    isExeMz ||
-    isElf ||
-    headAscii.startsWith("<?php") ||
-    headAscii.startsWith("<script") ||
-    headAscii.startsWith("<!doctype html") ||
-    headAscii.startsWith("<html") ||
-    headAscii.startsWith("<svg") ||
-    headAscii.startsWith("#!/")
-  ) {
-    return { ok: false, error: "Executable or active script content rejected.", status: 400 };
+  if (!isPdfExt && !isDocxExt) {
+    return {
+      ok: false,
+      error: `Only ${opts.allowedKinds.join(" / ")} documents are accepted.`,
+      status: 400,
+    };
   }
 
-  if (ext === ".pdf" && opts.allowedKinds.includes("PDF")) {
+  if (isPdfExt) {
     const allowedPdfMimes = new Set(["", "application/pdf", "application/x-pdf", "application/octet-stream"]);
     if (!allowedPdfMimes.has(mime)) {
       return { ok: false, error: "Invalid MIME type for PDF file.", status: 400 };
     }
-    if (!isPdfMagicBytes(buffer)) {
-      return {
-        ok: false,
-        error: "File content does not match PDF magic bytes (%PDF-).",
-        status: 400,
-      };
-    }
-    const safeFileName = baseName.replace(/[^a-zA-Z0-9._-]/g, "_");
-    return { ok: true, buffer, kind: "PDF", safeFileName };
-  }
-
-  if (ext === ".docx" && opts.allowedKinds.includes("DOCX")) {
+  } else if (isDocxExt) {
     const allowedDocxMimes = new Set([
       "",
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -349,21 +482,76 @@ export async function validateUploadedDocument(
     if (!allowedDocxMimes.has(mime)) {
       return { ok: false, error: "Invalid MIME type for DOCX file.", status: 400 };
     }
-    if (!isZipMagicBytes(buffer)) {
-      return {
-        ok: false,
-        error: "File content does not match DOCX/OOXML archive signature.",
-        status: 400,
-      };
-    }
-    const safeFileName = baseName.replace(/[^a-zA-Z0-9._-]/g, "_");
-    return { ok: true, buffer, kind: "DOCX", safeFileName };
   }
 
+  const streamed = await streamUploadedFileToTemp(file, maxBytes, (headBuf) => {
+    if (hasActiveScriptHeader(headBuf)) {
+      return "Executable or active script content rejected.";
+    }
+    if (isPdfExt && !isPdfMagicBytes(headBuf)) {
+      return "File content does not match PDF magic bytes (%PDF-).";
+    }
+    if (isDocxExt && !isZipMagicBytes(headBuf)) {
+      return "File content does not match DOCX/OOXML archive signature.";
+    }
+    return null;
+  });
+
+  if (!streamed.ok) return streamed;
+
   return {
-    ok: false,
-    error: `Only ${opts.allowedKinds.join(" / ")} documents are accepted.`,
-    status: 400,
+    ok: true,
+    tmpPath: streamed.tmpPath,
+    totalBytes: streamed.totalBytes,
+    kind: isPdfExt ? "PDF" : "DOCX",
+    safeFileName: nameMeta.safeFileName,
+  };
+}
+
+export async function streamAndValidateUploadedImage(
+  file: File,
+  opts?: { maxBytes?: number }
+): Promise<
+  | { ok: true; tmpPath: string; totalBytes: number; detectedExt: "jpg" | "png" | "webp" | "gif"; safeFileName: string }
+  | { ok: false; error: string; status: number }
+> {
+  const maxBytes = opts?.maxBytes ?? MAX_UPLOAD_BYTES;
+  const nameMeta = validateFilenameMeta(file?.name || "");
+  if ("error" in nameMeta) {
+    return { ok: false, error: nameMeta.error, status: 400 };
+  }
+
+  const allowedImgExts = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif"]);
+  if (!allowedImgExts.has(nameMeta.ext)) {
+    return { ok: false, error: "Only JPG, PNG, WebP, or GIF images are allowed.", status: 400 };
+  }
+
+  const mime = (file.type || "").toLowerCase();
+  const allowedMimes = new Set(["", "image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "application/octet-stream"]);
+  if (!allowedMimes.has(mime)) {
+    return { ok: false, error: "Invalid image MIME type.", status: 400 };
+  }
+
+  let detectedFormat: "jpg" | "png" | "webp" | "gif" | null = null;
+  const streamed = await streamUploadedFileToTemp(file, maxBytes, (headBuf) => {
+    if (hasActiveScriptHeader(headBuf)) {
+      return "Executable or SVG/HTML active content rejected.";
+    }
+    const fmt = isImageMagicBytes(headBuf);
+    if (!fmt) {
+      return "File content does not match valid image magic bytes.";
+    }
+    detectedFormat = fmt;
+    return null;
+  });
+
+  if (!streamed.ok) return streamed;
+  return {
+    ok: true,
+    tmpPath: streamed.tmpPath,
+    totalBytes: streamed.totalBytes,
+    detectedExt: detectedFormat || "jpg",
+    safeFileName: nameMeta.safeFileName,
   };
 }
 

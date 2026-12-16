@@ -37,6 +37,8 @@ pnpm-debug.log*
 # Runtime storage / temp uploads / test artifacts
 storage/
 storage/pdf-cache/
+public/uploads/covers/
+public/uploads/media/
 playwright-report/
 test-results/
 

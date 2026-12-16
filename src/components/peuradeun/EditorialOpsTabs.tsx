@@ -11,7 +11,10 @@ import {
   ExternalLink,
   CheckCircle2,
   AlertCircle,
+  Cpu,
+  ImagePlus,
 } from "lucide-react";
+import { compressImageFileInBrowser } from "@/lib/client-compress";
 
 interface SmtpSummary {
   configured: boolean;
@@ -54,10 +57,20 @@ interface SyncStatusData {
     pdfCacheFiles: number;
     maxCacheBytes: number;
     maxCacheMb: number;
+    pureStreamingMode?: boolean;
     localUploadsBytes: number;
     localUploadsFiles: number;
     syncedCoversBytes: number;
     syncedCoversFiles: number;
+    uploadedImagesBytes?: number;
+    uploadedImagesFiles?: number;
+    runtimeRssBytes?: number;
+    runtimeRssMb?: number;
+    maxRamMb?: number;
+  };
+  pdfCompressor?: {
+    engine: string;
+    detail: string;
   };
   logs: Array<{
     id: number;
@@ -76,6 +89,13 @@ interface SyncStatusData {
 }
 
 function formatMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatKbOrMb(bytes: number): string {
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
@@ -217,7 +237,7 @@ export function EmailLogsTab({
       <div className="rounded-2xl border border-[#e4e2ec] bg-white p-5 space-y-3 shadow-sm">
         <div className="flex items-center justify-between">
           <div className="font-display text-sm font-bold text-[#0f14b6]">
-            Email Delivery Logs ({totalCount} total · auto-pruned max 500)
+            Email Delivery Logs ({totalCount} total · auto-pruned max 300)
           </div>
           <button
             type="button"
@@ -315,6 +335,40 @@ export function UpstreamSyncTab({
   const [status, setStatus] = useState<SyncStatusData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyMode, setBusyMode] = useState<string | null>(null);
+  const [assetKind, setAssetKind] = useState<"banner" | "logo">("banner");
+  const [assetResult, setAssetResult] = useState<string | null>(null);
+
+  async function handleUploadEditorialImage(file: File | null) {
+    if (!file) return;
+    setBusyMode("asset");
+    onFeedback(null);
+    setAssetResult(null);
+    try {
+      const pre = await compressImageFileInBrowser(file, {
+        maxWidth: 1000,
+        targetBytes: 98 * 1024,
+      });
+      const fd = new FormData();
+      fd.append("kind", assetKind);
+      fd.append("file", pre.file);
+      const res = await fetch("/api/uploads/image", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Image upload failed");
+      await loadStatus();
+      const summary = `${assetKind.toUpperCase()} optimized -> ${data.image.publicUrl} (${(
+        pre.originalBytes / 1024
+      ).toFixed(1)} KB -> ${(data.image.compressedBytes / 1024).toFixed(1)} KB WebP, ${data.image.width}x${data.image.height})`;
+      setAssetResult(summary);
+      onFeedback({ type: "ok", msg: summary });
+    } catch (err) {
+      onFeedback({
+        type: "err",
+        msg: err instanceof Error ? err.message : "Failed to upload asset image",
+      });
+    } finally {
+      setBusyMode(null);
+    }
+  }
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
@@ -378,12 +432,16 @@ export function UpstreamSyncTab({
     }
   }
 
-  const cachePct = status
-    ? Math.min(
-        100,
-        Math.round((status.storage.pdfCacheBytes / Math.max(1, status.storage.maxCacheBytes)) * 100)
-      )
-    : 0;
+  const cachePct =
+    status && status.storage.maxCacheBytes > 0
+      ? Math.min(
+          100,
+          Math.round((status.storage.pdfCacheBytes / status.storage.maxCacheBytes) * 100)
+        )
+      : 0;
+  const ramMb = status?.storage.runtimeRssMb ?? 0;
+  const maxRamMb = status?.storage.maxRamMb ?? 1024;
+  const ramPct = Math.min(100, Math.round((ramMb / Math.max(1, maxRamMb)) * 100));
 
   return (
     <div className="space-y-4">
@@ -429,32 +487,99 @@ export function UpstreamSyncTab({
           </div>
 
           <div className="rounded-2xl border border-[#e4e2ec] bg-white p-5 space-y-3 shadow-sm">
-            <div className="font-display text-sm font-bold text-[#0f14b6] flex items-center gap-2">
-              <HardDrive size={16} className="text-[#c9a227]" />
-              <span>Bounded Hosting Storage (&lt; 2 GB Disk)</span>
+            <div className="font-display text-sm font-bold text-[#0f14b6] flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <HardDrive size={16} className="text-[#c9a227]" />
+                <span>Bounded Hosting Storage (&lt;= 1 GB RAM)</span>
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#eceefc] px-2.5 py-0.5 text-[10.5px] font-bold text-[#0f14b6]">
+                <Cpu size={11} />
+                <span>{status.pdfCompressor?.engine || "Fallback"}</span>
+              </span>
             </div>
-            <div className="space-y-2 font-display text-xs">
-              <div className="flex justify-between font-bold">
-                <span>On-Demand PDF Cache ({status.storage.pdfCacheFiles} files)</span>
-                <span className="text-[#0f14b6]">
-                  {formatMb(status.storage.pdfCacheBytes)} / {status.storage.maxCacheMb} MB ({cachePct}%)
-                </span>
+
+            <div className="space-y-2.5 font-display text-xs">
+              <div>
+                <div className="flex justify-between font-bold">
+                  <span>Application RAM (RSS)</span>
+                  <span className={ramPct > 85 ? "text-[#b4232f]" : "text-[#17784a]"}>
+                    {ramMb.toFixed(1)} MB / {maxRamMb} MB ({ramPct}%)
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-[#e7f6ee] overflow-hidden mt-1">
+                  <div
+                    className={`h-full transition-all ${ramPct > 85 ? "bg-[#b4232f]" : "bg-[#17784a]"}`}
+                    style={{ width: `${ramPct}%` }}
+                  />
+                </div>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-[#eceefc] overflow-hidden">
-                <div
-                  className="h-full bg-[#0f14b6] transition-all"
-                  style={{ width: `${cachePct}%` }}
-                />
+
+              <div className="rounded-lg bg-[#f7f7fd] px-3 py-1.5 border border-[#e4e2ec] text-[11px] flex justify-between items-center">
+                <span className="text-[#5d5f73]">PDF Compressor Engine:</span>
+                <strong className="text-[#0f14b6]">
+                  {status.pdfCompressor?.detail || status.pdfCompressor?.engine || "Fallback"}
+                </strong>
               </div>
-              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-[#5d5f73]">
+
+              <div>
+                <div className="flex justify-between font-bold">
+                  <span>On-Demand PDF Cache ({status.storage.pdfCacheFiles} files)</span>
+                  <span className="text-[#0f14b6]">
+                    {status.storage.maxCacheMb === 0
+                      ? "Pure Streaming (0 MB limit)"
+                      : `${formatMb(status.storage.pdfCacheBytes)} / ${status.storage.maxCacheMb} MB (${cachePct}%)`}
+                  </span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-[#eceefc] overflow-hidden mt-1">
+                  <div
+                    className="h-full bg-[#0f14b6] transition-all"
+                    style={{ width: `${cachePct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-0.5 text-[11px] text-[#5d5f73]">
                 <div className="rounded-lg bg-[#f7f7fd] px-3 py-1.5 border border-[#e4e2ec]">
                   Local Manuscripts &amp; Galleys ({status.storage.localUploadsFiles} files):{" "}
-                  <strong className="text-[#1d1d2b]">{formatMb(status.storage.localUploadsBytes)}</strong>
+                  <strong className="text-[#1d1d2b]">
+                    {formatKbOrMb(status.storage.localUploadsBytes)}
+                  </strong>
                 </div>
                 <div className="rounded-lg bg-[#f7f7fd] px-3 py-1.5 border border-[#e4e2ec]">
                   Synced Covers ({status.storage.syncedCoversFiles} files):{" "}
-                  <strong className="text-[#1d1d2b]">{formatMb(status.storage.syncedCoversBytes)}</strong>
+                  <strong className="text-[#1d1d2b]">
+                    {formatKbOrMb(status.storage.syncedCoversBytes)}
+                  </strong>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-dashed border-[#c9cef7] bg-[#f7f7fd] p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-[#0f14b6] flex items-center gap-1">
+                    <ImagePlus size={12} />
+                    <span>Upload Banner / Logo (Auto WebP &lt; 100 KB)</span>
+                  </span>
+                  <select
+                    value={assetKind}
+                    onChange={(e) => setAssetKind(e.target.value as "banner" | "logo")}
+                    className="rounded border border-[#dcdde6] bg-white px-2 py-0.5 text-[10.5px]"
+                  >
+                    <option value="banner">Banner (max 1000px)</option>
+                    <option value="logo">Logo (max 1000px)</option>
+                  </select>
+                </div>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={busyMode !== null}
+                  onChange={(e) => handleUploadEditorialImage(e.target.files?.[0] || null)}
+                  className="block w-full text-[11px] file:mr-2 file:rounded-full file:border-0 file:bg-[#0f14b6] file:px-3 file:py-1 file:text-[10.5px] file:font-bold file:text-white"
+                />
+                {assetResult && (
+                  <div className="text-[10.5px] font-semibold text-[#17784a] break-all">
+                    {assetResult}
+                  </div>
+                )}
               </div>
             </div>
 

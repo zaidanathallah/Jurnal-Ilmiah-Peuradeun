@@ -241,7 +241,8 @@ export function EditorialDashboardClient({
       setCreatedArticleId(data.article.id);
       setStep(5);
       await reloadQueue(data.article.id);
-      setFeedback({ type: "ok", msg: `Manuscript #${data.article.id} submitted successfully.` });
+      const compMsg = data.compression?.summary ? ` [${data.compression.summary}]` : "";
+      setFeedback({ type: "ok", msg: `Manuscript #${data.article.id} submitted successfully.${compMsg}` });
     } catch (err) {
       setFeedback({
         type: "err",
@@ -360,9 +361,12 @@ export function EditorialDashboardClient({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Publish failed");
       await reloadQueue(articleId);
+      const compMsg = data.compression
+        ? ` [Compressed ${data.compression.engine}: ${(data.compression.originalBytes / 1024).toFixed(1)} KB -> ${(data.compression.compressedBytes / 1024).toFixed(1)} KB]`
+        : "";
       setFeedback({
         type: "ok",
-        msg: `Article #${articleId} published! Now live across Homepage, Current Issue, Search, Feeds & OAI-PMH.`,
+        msg: `Article #${articleId} published! Now live across Homepage, Current Issue, Search, Feeds & OAI-PMH.${compMsg}`,
       });
     } catch (err) {
       setFeedback({
@@ -971,10 +975,10 @@ export function EditorialDashboardClient({
               <div className="rounded-2xl border-2 border-dashed border-[#c9cef7] bg-[#f7f7fd] p-8 text-center">
                 <Upload size={28} className="mx-auto text-[#0f14b6] mb-2" />
                 <div className="font-display text-sm font-bold text-[#0f14b6]">
-                  Upload Submission File (PDF / DOCX / LaTeX)
+                  Upload Submission File (PDF / DOCX — max 10 MB, auto-compressed)
                 </div>
                 <p className="text-xs text-[#5d5f73] mt-1 mb-4">
-                  Uploaded PDF manuscripts are automatically indexed for full-text search and ready for PDF Galley stamping.
+                  Uploaded PDF/DOCX manuscripts are streamed &amp; auto-compressed while keeping vector text sharp for search and PDF Galley stamping.
                 </p>
                 <input
                   type="file"

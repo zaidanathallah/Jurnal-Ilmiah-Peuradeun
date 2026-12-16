@@ -2,14 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { load } from "cheerio";
 import { prisma } from "./prisma";
+import { compressImageToWebp } from "./image-compressor";
 import { ensureStorageDirs, SYNCED_COVERS_DIR } from "./storage";
 import { BASE_PATH } from "./ojs-constants";
 
-const MAX_SYNC_LOGS = 500;
-const POLITE_DELAY_MS = 350;
-const CONCURRENCY_LIMIT = 2;
+const MAX_SYNC_LOGS = 300;
+const POLITE_DELAY_MS = 650;
+const CONCURRENCY_LIMIT = 1;
 const LOCK_STALE_MS = 15 * 60 * 1000;
-const MAX_COVER_BYTES = 500 * 1024;
+const MAX_COVER_RAW_BYTES = 5 * 1024 * 1024;
 
 export function getUpstreamBaseUrl(): string {
   return (
@@ -107,16 +108,13 @@ function isImageMagicValid(buf: Buffer): "jpg" | "png" | "webp" | "gif" | null {
 async function syncCompressedIssueCover(
   coverUrl: string | null | undefined,
   upstreamIssueId: string
-): Promise<string> {
-  const fallback = "/images/peuradeun/journal-cover.jpg";
-  if (!coverUrl) return fallback;
+): Promise<string | null> {
+  if (!coverUrl) return null;
   ensureStorageDirs();
 
-  for (const ext of ["jpg", "png", "webp"]) {
-    const existing = path.join(SYNCED_COVERS_DIR, `issue-${upstreamIssueId}.${ext}`);
-    if (fs.existsSync(existing)) {
-      return `/uploads/synced/issue-${upstreamIssueId}.${ext}`;
-    }
+  const webpDest = path.join(SYNCED_COVERS_DIR, `issue-${upstreamIssueId}.webp`);
+  if (fs.existsSync(webpDest)) {
+    return `/uploads/synced/covers/issue-${upstreamIssueId}.webp`;
   }
 
   try {
@@ -124,21 +122,38 @@ async function syncCompressedIssueCover(
       headers: { "User-Agent": "Mozilla/5.0 (compatible; PeuradeunArchiveSync/1.0)" },
       signal: AbortSignal.timeout(12_000),
     });
-    if (!res.ok) return fallback;
+    if (!res.ok || !res.body) return null;
     const cl = Number(res.headers.get("content-length") || "0");
-    if (cl > MAX_COVER_BYTES) return fallback;
+    if (cl > MAX_COVER_RAW_BYTES) return null;
 
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > MAX_COVER_BYTES) return fallback;
-    const ext = isImageMagicValid(buf);
-    if (!ext || ext === "gif") return fallback;
+    const reader = res.body.getReader();
+    const chunks: Buffer[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.length === 0) continue;
+      total += value.length;
+      if (total > MAX_COVER_RAW_BYTES) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+    const rawBuf = Buffer.concat(chunks);
+    const ext = isImageMagicValid(rawBuf);
+    if (!ext || ext === "gif") return null;
 
-    const fileName = `issue-${upstreamIssueId}.${ext}`;
-    fs.writeFileSync(path.join(SYNCED_COVERS_DIR, fileName), buf);
-    await politeDelay(200);
-    return `/uploads/synced/${fileName}`;
+    const compressed = await compressImageToWebp(rawBuf, {
+      maxWidth: 700,
+      targetMaxBytes: 98 * 1024,
+      initialBytes: rawBuf.length,
+    });
+    await fs.promises.writeFile(webpDest, compressed.buffer);
+    await politeDelay(250);
+    return `/uploads/synced/covers/issue-${upstreamIssueId}.webp`;
   } catch {
-    return fallback;
+    return null;
   }
 }
 
@@ -739,7 +754,7 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
         continue;
       }
 
-      const coverImage = await syncCompressedIssueCover(iss.coverUrl, iss.upstreamIssueId);
+      const syncedCoverPath = await syncCompressedIssueCover(iss.coverUrl, iss.upstreamIssueId);
       const isCurrent = iss.upstreamIssueId === newestUpstreamId;
       if (isCurrent) {
         await prisma.issue.updateMany({
@@ -750,6 +765,11 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
 
       let localIssueId: number;
       if (existing) {
+        const nextCover =
+          syncedCoverPath ||
+          (existing.coverImage && !/^https?:\/\//i.test(existing.coverImage)
+            ? existing.coverImage
+            : "/images/peuradeun/journal-cover.jpg");
         const updated = await prisma.issue.update({
           where: { id: existing.id },
           data: {
@@ -760,7 +780,7 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
             lastSyncedAt: now,
             title: iss.title,
             description: iss.description ?? existing.description,
-            coverImage,
+            coverImage: nextCover,
             publishedAt: iss.publishedAt,
             isPublished: true,
             isCurrent: isCurrent ? true : existing.isCurrent,
@@ -781,7 +801,7 @@ export async function runUpstreamSync(mode: "INCREMENTAL" | "FULL" = "INCREMENTA
             year: iss.year,
             title: iss.title,
             description: iss.description,
-            coverImage,
+            coverImage: syncedCoverPath || "/images/peuradeun/journal-cover.jpg",
             publishedAt: iss.publishedAt,
             isPublished: true,
             isCurrent,

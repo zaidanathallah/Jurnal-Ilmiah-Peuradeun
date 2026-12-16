@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
-import { inspectPdfBuffer } from "@/lib/pdf-engine";
-import { saveStorageFile } from "@/lib/storage";
+import { processUploadedArticleDocument, type ProcessedArticleDocument } from "@/lib/upload-pipeline";
 import {
   getClientIp,
   logSecurityEvent,
   parseSafeDate,
   safeApiError,
-  validateUploadedDocument,
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { createArticleSchema } from "@/lib/validators";
@@ -147,9 +145,9 @@ export async function POST(req: NextRequest) {
     }
 
     const cl = Number(req.headers.get("content-length") || "0");
-    if (cl > 16 * 1024 * 1024) {
+    if (cl > 11 * 1024 * 1024) {
       return NextResponse.json(
-        { error: "Upload exceeds maximum allowed size (15 MB)." },
+        { error: "Upload exceeds maximum allowed size (10 MB)." },
         { status: 413 }
       );
     }
@@ -159,6 +157,7 @@ export async function POST(req: NextRequest) {
     let manuscriptPath: string | null = null;
     let manuscriptName: string | null = null;
     let fullTextIndex: string | null = null;
+    let compressionMeta: ProcessedArticleDocument | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       let formData: FormData;
@@ -181,34 +180,25 @@ export async function POST(req: NextRequest) {
       }
       const file = formData.get("file");
       if (file instanceof File && file.size > 0) {
-        const validated = await validateUploadedDocument(file, {
+        const processed = await processUploadedArticleDocument(file, {
           allowedKinds: ["PDF", "DOCX"],
+          destSubdir: "manuscripts",
+          fileNamePrefix: String(Date.now()),
         });
-        if (!validated.ok) {
+        if (!processed.ok) {
           logSecurityEvent("INVALID_UPLOAD", {
             ip: getClientIp(req),
             userId: session.userId,
             fileName: file.name,
-            reason: validated.error,
+            reason: processed.error,
           });
-          return NextResponse.json({ error: validated.error }, { status: validated.status });
+          return NextResponse.json({ error: processed.error }, { status: processed.status });
         }
 
-        manuscriptName = validated.safeFileName;
-        const stamp = Date.now();
-        manuscriptPath = saveStorageFile(
-          "manuscripts",
-          `${stamp}-${validated.safeFileName}`,
-          validated.buffer
-        );
-        if (validated.kind === "PDF") {
-          try {
-            const inspected = await inspectPdfBuffer(validated.buffer);
-            fullTextIndex = inspected.fullText.slice(0, 120000);
-          } catch {
-            // Non-fatal if draft PDF has unusual stream
-          }
-        }
+        compressionMeta = processed.doc;
+        manuscriptName = processed.doc.fileName;
+        manuscriptPath = processed.doc.relPath;
+        fullTextIndex = processed.doc.fullTextIndex;
       }
     } else {
       try {
@@ -330,7 +320,21 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ article }, { status: 201 });
+    return NextResponse.json(
+      {
+        article,
+        compression: compressionMeta
+          ? {
+              originalBytes: compressionMeta.originalBytes,
+              compressedBytes: compressionMeta.compressedBytes,
+              savingsPct: compressionMeta.savingsPct,
+              summary: compressionMeta.compressionSummary,
+              pdfDetails: compressionMeta.pdfDetails,
+            }
+          : null,
+      },
+      { status: 201 }
+    );
   } catch (err) {
     return safeApiError("api/articles POST", err, "Failed to save submission.", 500);
   }

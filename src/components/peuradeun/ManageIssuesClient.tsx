@@ -3,8 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookPlus, CheckCircle2, Star, Users, ExternalLink } from "lucide-react";
+import { BookPlus, CheckCircle2, Star, Users, ExternalLink, ImagePlus } from "lucide-react";
 import { BASE_PATH } from "@/lib/ojs-constants";
+import { compressImageFileInBrowser } from "@/lib/client-compress";
 
 export interface ManagedIssueRow {
   id: number;
@@ -13,6 +14,7 @@ export interface ManagedIssueRow {
   year: number;
   title: string;
   publishedAt: string | null;
+  coverImage?: string;
   isPublished: boolean;
   isCurrent: boolean;
   articleCount: number;
@@ -43,6 +45,8 @@ export function ManageIssuesClient({
   const [title, setTitle] = useState("Vol. 15 No. 1 (2027): Jurnal Ilmiah Peuradeun");
   const [publishedAt, setPublishedAt] = useState("2027-01-31");
   const [isCurrent, setIsCurrent] = useState(false);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverNote, setCoverNote] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -59,6 +63,7 @@ export function ManageIssuesClient({
           year: Number(i.year),
           title: String(i.title),
           publishedAt: i.publishedAt ? String(i.publishedAt) : null,
+          coverImage: i.coverImage ? String(i.coverImage) : undefined,
           isPublished: Boolean(i.isPublished),
           isCurrent: Boolean(i.isCurrent),
           articleCount: Number((i._count as { articles?: number })?.articles || 0),
@@ -74,10 +79,10 @@ export function ManageIssuesClient({
     setBusy(true);
     setMsg("");
     try {
-      const res = await fetch("/api/issues", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const fd = new FormData();
+      fd.append(
+        "payload",
+        JSON.stringify({
           volume,
           number,
           year,
@@ -85,13 +90,58 @@ export function ManageIssuesClient({
           publishedAt,
           isCurrent,
           isPublished: true,
-        }),
+        })
+      );
+      if (coverFile) {
+        const pre = await compressImageFileInBrowser(coverFile, {
+          maxWidth: 700,
+          targetBytes: 98 * 1024,
+        });
+        fd.append("cover", pre.file);
+      }
+
+      const res = await fetch("/api/issues", {
+        method: "POST",
+        body: fd,
       });
-      if (!res.ok) throw new Error("Failed to create issue");
-      setMsg(`Created issue: ${title}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to create issue");
+      const covMsg = data.coverCompression
+        ? ` (Cover WebP: ${(data.coverCompression.compressedBytes / 1024).toFixed(1)} KB)`
+        : "";
+      setCoverFile(null);
+      setCoverNote("");
+      setMsg(`Created issue: ${title}${covMsg}`);
       await refreshAll();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Error creating issue");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadCoverForIssue(issueId: number, file: File | null) {
+    if (!file) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      const pre = await compressImageFileInBrowser(file, {
+        maxWidth: 700,
+        targetBytes: 98 * 1024,
+      });
+      const fd = new FormData();
+      fd.append("cover", pre.file);
+      const res = await fetch(`/api/issues/${issueId}`, { method: "PATCH", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to upload cover");
+      setMsg(
+        `Issue #${issueId} cover compressed & saved: ${(pre.originalBytes / 1024).toFixed(1)} KB -> ${(
+          data.coverCompression.compressedBytes / 1024
+        ).toFixed(1)} KB WebP.`
+      );
+      await refreshAll();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Failed to update cover");
     } finally {
       setBusy(false);
     }
@@ -216,6 +266,23 @@ export function ManageIssuesClient({
           </label>
         </div>
 
+        <div className="rounded-xl border border-dashed border-[#c9cef7] bg-[#f7f7fd] p-3">
+          <label className="block font-bold mb-1 text-[#0f14b6]">
+            Issue Cover Image (Optional — auto-compressed to WebP max 700px, &lt; 100 KB)
+          </label>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => {
+              const f = e.target.files?.[0] || null;
+              setCoverFile(f);
+              setCoverNote(f ? `Selected: ${f.name} (${(f.size / 1024).toFixed(1)} KB)` : "");
+            }}
+            className="block w-full text-xs file:mr-3 file:rounded-full file:border-0 file:bg-[#0f14b6] file:px-3 file:py-1 file:font-bold file:text-white"
+          />
+          {coverNote && <div className="mt-1 text-[11px] text-[#5d5f73]">{coverNote}</div>}
+        </div>
+
         <button
           type="submit"
           disabled={busy}
@@ -243,7 +310,18 @@ export function ManageIssuesClient({
                   {iss.publishedAt ? iss.publishedAt.slice(0, 10) : "Unscheduled"}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1 cursor-pointer rounded-full border border-[#dcdde6] bg-[#f7f7fd] px-3 py-1 font-bold text-[#1d1d2b] hover:border-[#0f14b6]">
+                  <ImagePlus size={12} />
+                  <span>Upload Cover</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={busy}
+                    className="hidden"
+                    onChange={(e) => uploadCoverForIssue(iss.id, e.target.files?.[0] || null)}
+                  />
+                </label>
                 {iss.isCurrent ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#f7efd2] px-3 py-1 font-bold text-[#8a6a0e]">
                     <Star size={12} />

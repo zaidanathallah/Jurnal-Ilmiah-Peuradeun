@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { getStorageUsageStats } from "@/lib/storage";
 import { getUpstreamBaseUrl } from "@/lib/upstream-sync";
+import { detectPdfCompressorEngine } from "@/lib/pdf-compressor";
 import { safeApiError } from "@/lib/security";
 
 export async function GET() {
@@ -25,6 +26,7 @@ export async function GET() {
       announcementsTotal,
       staticPagesTotal,
       sectionsTotal,
+      pdfEngine,
     ] = await Promise.all([
       prisma.syncLog.findMany({ orderBy: [{ startedAt: "desc" }, { id: "desc" }], take: 30 }),
       prisma.issue.count(),
@@ -35,6 +37,7 @@ export async function GET() {
       prisma.announcement.count(),
       prisma.staticPage.count(),
       prisma.section.count(),
+      detectPdfCompressorEngine(),
     ]);
 
     return NextResponse.json({
@@ -50,6 +53,10 @@ export async function GET() {
         staticPagesTotal,
       },
       storage: getStorageUsageStats(),
+      pdfCompressor: {
+        engine: pdfEngine.kind,
+        detail: pdfEngine.detail,
+      },
       logs,
     });
   } catch (err) {

@@ -3,14 +3,24 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  productionBrowserSourceMaps: false,
   images: {
     unoptimized: true,
   },
-  serverExternalPackages: ["pdfjs-dist", "pdf-lib", "bcryptjs", "@prisma/client", "nodemailer", "cheerio"],
+  serverExternalPackages: [
+    "pdfjs-dist",
+    "pdf-lib",
+    "bcryptjs",
+    "@prisma/client",
+    "nodemailer",
+    "cheerio",
+    "sharp",
+    "adm-zip",
+  ],
   experimental: {
     cpus: 2,
     webpackMemoryOptimizations: true,
-    middlewareClientMaxBodySize: "16mb",
+    middlewareClientMaxBodySize: "12mb",
   },
   async headers() {
     return [

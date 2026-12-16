@@ -1,16 +1,20 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { inspectPdfBuffer, stampGalleyMetadata } from "@/lib/pdf-engine";
-import { readStorageFile, saveStorageFile } from "@/lib/storage";
+import { compressPdfFile, type PdfCompressionResult } from "@/lib/pdf-compressor";
+import { getSafeStorageTargetPath, resolveStoragePath } from "@/lib/storage";
 import { BASE_PATH } from "@/lib/ojs-constants";
 import {
   getClientIp,
   logSecurityEvent,
   parseSafeDate,
   safeApiError,
-  validateUploadedDocument,
+  streamAndValidateUploadedDocument,
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { publishArticleSchema } from "@/lib/validators";
@@ -56,16 +60,17 @@ export async function POST(
     }
 
     const cl = Number(req.headers.get("content-length") || "0");
-    if (cl > 16 * 1024 * 1024) {
+    if (cl > 11 * 1024 * 1024) {
       return NextResponse.json(
-        { error: "Upload exceeds maximum allowed size (15 MB)." },
+        { error: "Upload exceeds maximum allowed size (10 MB)." },
         { status: 413 }
       );
     }
 
     const contentType = req.headers.get("content-type") || "";
     let rawBody: Record<string, unknown> = {};
-    let uploadedPdfBuffer: Buffer | null = null;
+    let uploadedTmpPath: string | null = null;
+    let uploadedOriginalBytes = 0;
     let uploadedFileName: string | null = null;
 
     if (contentType.includes("multipart/form-data")) {
@@ -89,7 +94,7 @@ export async function POST(
       }
       const file = formData.get("file");
       if (file instanceof File && file.size > 0) {
-        const validated = await validateUploadedDocument(file, { allowedKinds: ["PDF"] });
+        const validated = await streamAndValidateUploadedDocument(file, { allowedKinds: ["PDF"] });
         if (!validated.ok) {
           logSecurityEvent("INVALID_UPLOAD", {
             ip: getClientIp(req),
@@ -99,7 +104,8 @@ export async function POST(
           });
           return NextResponse.json({ error: validated.error }, { status: validated.status });
         }
-        uploadedPdfBuffer = validated.buffer;
+        uploadedTmpPath = validated.tmpPath;
+        uploadedOriginalBytes = validated.totalBytes;
         uploadedFileName = validated.safeFileName;
       }
     } else {
@@ -155,15 +161,16 @@ export async function POST(
     const addVisualStamp = body.addVisualStamp !== false && body.addVisualStamp !== "false";
 
     const existingPdfGalley = existing.galleys.find((g) => g.type === "PDF");
-    let sourceBuf: Buffer | null = uploadedPdfBuffer;
+    let sourceAbsPath: string | null = uploadedTmpPath;
+    let sourceOriginalBytes = uploadedOriginalBytes;
     let sourceName =
       uploadedFileName || existingPdfGalley?.fileName || existing.manuscriptName || `article-${articleId}.pdf`;
 
-    if (!sourceBuf && existingPdfGalley?.filePath) {
-      sourceBuf = readStorageFile(existingPdfGalley.filePath);
+    if (!sourceAbsPath && existingPdfGalley?.filePath) {
+      sourceAbsPath = resolveStoragePath(existingPdfGalley.filePath);
     }
-    if (!sourceBuf && existing.manuscriptPath && existing.manuscriptPath.toLowerCase().endsWith(".pdf")) {
-      sourceBuf = readStorageFile(existing.manuscriptPath);
+    if (!sourceAbsPath && existing.manuscriptPath && existing.manuscriptPath.toLowerCase().endsWith(".pdf")) {
+      sourceAbsPath = resolveStoragePath(existing.manuscriptPath);
     }
 
     let finalRelPath = existingPdfGalley?.filePath || null;
@@ -171,31 +178,60 @@ export async function POST(
     let finalPageCount = existingPdfGalley?.pageCount || 0;
     let fullTextIndex = existing.fullTextIndex;
     let isStamped = existingPdfGalley?.isStamped || false;
+    let pdfCompression: PdfCompressionResult | null = null;
 
-    if (sourceBuf) {
-      const authorsLine = existing.authors.map((a) => a.fullName).join(", ");
-      const stamped = await stampGalleyMetadata(sourceBuf, {
-        articleId,
-        volume: issue.volume,
-        number: issue.number,
-        year: issue.year,
-        pages,
-        doi,
-        publishedDate: publishedDateStr,
-        title: existing.title,
-        authors: authorsLine,
-        addVisualStamp,
-      });
+    if (sourceAbsPath && fs.existsSync(sourceAbsPath)) {
+      const tmpStampedPath = path.join(os.tmpdir(), `jip-stamped-${articleId}-${Date.now()}.pdf`);
+      try {
+        const srcBytes = await fs.promises.readFile(sourceAbsPath);
+        if (!sourceOriginalBytes) sourceOriginalBytes = srcBytes.length;
 
-      const inspected = await inspectPdfBuffer(stamped.pdfBytes);
-      fullTextIndex = inspected.fullText ? inspected.fullText.slice(0, 120000) : existing.fullTextIndex;
-      finalPageCount = stamped.pageCount;
-      finalSize = stamped.pdfBytes.length;
-      isStamped = addVisualStamp;
-      const outName = `article-${articleId}-v${issue.volume}i${issue.number}.pdf`;
-      finalRelPath = saveStorageFile("galleys", outName, stamped.pdfBytes);
-      if (!sourceName.toLowerCase().endsWith(".pdf")) {
-        sourceName = `${sourceName}.pdf`;
+        const authorsLine = existing.authors.map((a) => a.fullName).join(", ");
+        const stamped = await stampGalleyMetadata(srcBytes, {
+          articleId,
+          volume: issue.volume,
+          number: issue.number,
+          year: issue.year,
+          pages,
+          doi,
+          publishedDate: publishedDateStr,
+          title: existing.title,
+          authors: authorsLine,
+          addVisualStamp,
+        });
+
+        await fs.promises.writeFile(tmpStampedPath, stamped.pdfBytes);
+        const outTarget = getSafeStorageTargetPath("galleys", `article-${articleId}-v${issue.volume}i${issue.number}.pdf`);
+        pdfCompression = await compressPdfFile(tmpStampedPath, outTarget.absPath);
+        pdfCompression.originalBytes = sourceOriginalBytes;
+        pdfCompression.savedBytes = Math.max(0, sourceOriginalBytes - pdfCompression.compressedBytes);
+
+        const finalBytes = await fs.promises.readFile(outTarget.absPath);
+        const inspected = await inspectPdfBuffer(finalBytes);
+        fullTextIndex = inspected.fullText ? inspected.fullText.slice(0, 120000) : existing.fullTextIndex;
+        finalPageCount = stamped.pageCount || inspected.pageCount;
+        finalSize = pdfCompression.compressedBytes;
+        isStamped = addVisualStamp;
+        finalRelPath = outTarget.relPath;
+        if (!sourceName.toLowerCase().endsWith(".pdf")) {
+          sourceName = `${sourceName}.pdf`;
+        }
+      } finally {
+        for (const p of [tmpStampedPath, uploadedTmpPath]) {
+          if (p) {
+            try {
+              if (fs.existsSync(p)) fs.unlinkSync(p);
+            } catch {
+              // ignore
+            }
+          }
+        }
+      }
+    } else if (uploadedTmpPath) {
+      try {
+        if (fs.existsSync(uploadedTmpPath)) fs.unlinkSync(uploadedTmpPath);
+      } catch {
+        // ignore
       }
     }
 
@@ -301,7 +337,7 @@ export async function POST(
     revalidatePath(`${BASE_PATH}/search/authors`);
     revalidatePath(`${BASE_PATH}/statistics`);
 
-    return NextResponse.json({ article: publishedArticle });
+    return NextResponse.json({ article: publishedArticle, compression: pdfCompression });
   } catch (err) {
     return safeApiError("api/articles/[id]/publish POST", err, "Failed to publish article.", 500);
   }

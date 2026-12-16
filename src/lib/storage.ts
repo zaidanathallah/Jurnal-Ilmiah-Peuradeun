@@ -5,11 +5,21 @@ export const STORAGE_ROOT = path.resolve(process.cwd(), "storage");
 export const MANUSCRIPTS_DIR = path.join(STORAGE_ROOT, "manuscripts");
 export const GALLEYS_DIR = path.join(STORAGE_ROOT, "galleys");
 export const PDF_CACHE_DIR = path.join(STORAGE_ROOT, "pdf-cache");
-export const SYNCED_COVERS_DIR = path.resolve(process.cwd(), "public", "uploads", "synced");
+export const SYNCED_COVERS_DIR = path.resolve(
+  process.cwd(),
+  "public",
+  "uploads",
+  "synced",
+  "covers"
+);
+export const COVER_UPLOADS_DIR = path.resolve(process.cwd(), "public", "uploads", "covers");
+export const MEDIA_UPLOADS_DIR = path.resolve(process.cwd(), "public", "uploads", "media");
 
 export function getPdfCacheMaxBytes(): number {
-  const mb = Number(process.env.PDF_CACHE_MAX_MB || "500");
-  const validMb = Number.isFinite(mb) && mb >= 10 ? mb : 500;
+  const raw = process.env.PDF_CACHE_MAX_MB;
+  const mb = raw === undefined || raw.trim() === "" ? 250 : Number(raw);
+  // Supports "0" for pure pass-through streaming without caching upstream PDFs on disk
+  const validMb = Number.isFinite(mb) && mb >= 0 ? mb : 250;
   return Math.floor(validMb * 1024 * 1024);
 }
 
@@ -18,13 +28,15 @@ export function ensureStorageDirs() {
   fs.mkdirSync(GALLEYS_DIR, { recursive: true });
   fs.mkdirSync(PDF_CACHE_DIR, { recursive: true });
   fs.mkdirSync(SYNCED_COVERS_DIR, { recursive: true });
+  fs.mkdirSync(COVER_UPLOADS_DIR, { recursive: true });
+  fs.mkdirSync(MEDIA_UPLOADS_DIR, { recursive: true });
 }
 
-function assertInsideRoot(rootDir: string, targetAbsPath: string): string {
+export function assertInsideDir(rootDir: string, targetAbsPath: string): string {
   const resolved = path.resolve(targetAbsPath);
   const rootWithSep = rootDir.endsWith(path.sep) ? rootDir : `${rootDir}${path.sep}`;
   if (!resolved.startsWith(rootWithSep)) {
-    throw new Error("Path traversal attempt outside storage directory blocked.");
+    throw new Error("Path traversal attempt outside directory blocked.");
   }
   return resolved;
 }
@@ -35,7 +47,7 @@ export function resolveStoragePath(relPath: string): string | null {
   }
   try {
     const candidate = path.isAbsolute(relPath) ? relPath : path.resolve(process.cwd(), relPath);
-    const safeAbs = assertInsideRoot(STORAGE_ROOT, candidate);
+    const safeAbs = assertInsideDir(STORAGE_ROOT, candidate);
     if (!fs.existsSync(safeAbs)) return null;
     const stat = fs.statSync(safeAbs);
     if (!stat.isFile()) return null;
@@ -45,20 +57,37 @@ export function resolveStoragePath(relPath: string): string | null {
   }
 }
 
-export function getSafeCacheTargetPath(fileName: string): {
+export function getSafeStorageTargetPath(
+  subdir: "manuscripts" | "galleys" | "pdf-cache",
+  fileName: string
+): {
   absPath: string;
   relPath: string;
   safeName: string;
 } {
   ensureStorageDirs();
   const baseName = path.basename(fileName.replace(/\0/g, ""));
-  const safeName = baseName.replace(/[^a-zA-Z0-9._-]/g, "_") || `cached-${Date.now()}.pdf`;
-  const absPath = assertInsideRoot(PDF_CACHE_DIR, path.join(PDF_CACHE_DIR, safeName));
+  const safeName = baseName.replace(/[^a-zA-Z0-9._-]/g, "_") || `file-${Date.now()}.bin`;
+  const targetDir =
+    subdir === "galleys"
+      ? GALLEYS_DIR
+      : subdir === "pdf-cache"
+        ? PDF_CACHE_DIR
+        : MANUSCRIPTS_DIR;
+  const absPath = assertInsideDir(targetDir, path.join(targetDir, safeName));
   return {
     absPath,
-    relPath: `storage/pdf-cache/${safeName}`,
+    relPath: `storage/${subdir}/${safeName}`,
     safeName,
   };
+}
+
+export function getSafeCacheTargetPath(fileName: string): {
+  absPath: string;
+  relPath: string;
+  safeName: string;
+} {
+  return getSafeStorageTargetPath("pdf-cache", fileName);
 }
 
 export function saveStorageFile(
@@ -66,18 +95,9 @@ export function saveStorageFile(
   fileName: string,
   data: Buffer | Uint8Array
 ): string {
-  ensureStorageDirs();
-  const baseName = path.basename(fileName.replace(/\0/g, ""));
-  const safeName = baseName.replace(/[^a-zA-Z0-9._-]/g, "_") || `upload-${Date.now()}.pdf`;
-  const targetDir =
-    subdir === "galleys"
-      ? GALLEYS_DIR
-      : subdir === "pdf-cache"
-        ? PDF_CACHE_DIR
-        : MANUSCRIPTS_DIR;
-  const absPath = assertInsideRoot(targetDir, path.join(targetDir, safeName));
+  const { absPath, relPath } = getSafeStorageTargetPath(subdir, fileName);
   fs.writeFileSync(absPath, data);
-  return path.join("storage", subdir, safeName).replace(/\\/g, "/");
+  return relPath;
 }
 
 export function readStorageFile(relPath: string): Buffer | null {
@@ -127,17 +147,26 @@ export function getStorageUsageStats() {
   const manuscripts = measureDir(MANUSCRIPTS_DIR);
   const galleys = measureDir(GALLEYS_DIR);
   const syncedCovers = measureDir(SYNCED_COVERS_DIR);
+  const uploadedCovers = measureDir(COVER_UPLOADS_DIR);
+  const uploadedMedia = measureDir(MEDIA_UPLOADS_DIR);
   const maxCacheBytes = getPdfCacheMaxBytes();
+  const rssBytes = process.memoryUsage().rss;
 
   return {
     pdfCacheBytes: pdfCache.totalBytes,
     pdfCacheFiles: pdfCache.fileCount,
     maxCacheBytes,
     maxCacheMb: Math.round(maxCacheBytes / (1024 * 1024)),
+    pureStreamingMode: maxCacheBytes === 0,
     localUploadsBytes: manuscripts.totalBytes + galleys.totalBytes,
     localUploadsFiles: manuscripts.fileCount + galleys.fileCount,
     syncedCoversBytes: syncedCovers.totalBytes,
     syncedCoversFiles: syncedCovers.fileCount,
+    uploadedImagesBytes: uploadedCovers.totalBytes + uploadedMedia.totalBytes,
+    uploadedImagesFiles: uploadedCovers.fileCount + uploadedMedia.fileCount,
+    runtimeRssBytes: rssBytes,
+    runtimeRssMb: Number((rssBytes / (1024 * 1024)).toFixed(1)),
+    maxRamMb: 1024,
   };
 }
 
@@ -149,6 +178,14 @@ export function enforcePdfCacheLruBudget(): {
 } {
   ensureStorageDirs();
   const maxBytes = getPdfCacheMaxBytes();
+  if (maxBytes === 0) {
+    const cleared = clearAllPdfCacheFiles();
+    return {
+      evictedRelPaths: [],
+      freedBytes: cleared.freedBytes,
+      remainingBytes: 0,
+    };
+  }
   const targetBytes = Math.floor(maxBytes * 0.8);
 
   const entries: Array<{

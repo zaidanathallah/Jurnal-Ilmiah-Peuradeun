@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole, isManagerRole } from "@/lib/auth";
 import { BASE_PATH } from "@/lib/ojs-constants";
+import { processUploadedImageFile, type ProcessedUploadedImage } from "@/lib/upload-pipeline";
 import {
   getClientIp,
   logSecurityEvent,
@@ -49,11 +50,54 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Manager privileges required." }, { status: 403 });
     }
 
-    let rawBody: unknown;
-    try {
-      rawBody = await req.json();
-    } catch {
-      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    const contentType = req.headers.get("content-type") || "";
+    let rawBody: Record<string, unknown> = {};
+    let uploadedCover: ProcessedUploadedImage | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const cl = Number(req.headers.get("content-length") || "0");
+      if (cl > 11 * 1024 * 1024) {
+        return NextResponse.json(
+          { error: "Upload exceeds maximum allowed size (10 MB)." },
+          { status: 413 }
+        );
+      }
+      let formData: FormData;
+      try {
+        formData = await req.formData();
+      } catch {
+        return NextResponse.json({ error: "Invalid multipart form data." }, { status: 400 });
+      }
+      const rawJson = formData.get("payload");
+      if (typeof rawJson === "string") {
+        try {
+          rawBody = JSON.parse(rawJson);
+        } catch {
+          return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+        }
+      } else {
+        for (const [k, v] of formData.entries()) {
+          if (typeof v === "string") rawBody[k] = v;
+        }
+      }
+
+      const coverFile = formData.get("cover") || formData.get("file");
+      if (coverFile instanceof File && coverFile.size > 0) {
+        const imgRes = await processUploadedImageFile(coverFile, {
+          kind: "cover",
+          fileNamePrefix: "issue-cover",
+        });
+        if (!imgRes.ok) {
+          return NextResponse.json({ error: imgRes.error }, { status: imgRes.status });
+        }
+        uploadedCover = imgRes.image;
+      }
+    } else {
+      try {
+        rawBody = await req.json();
+      } catch {
+        return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+      }
     }
 
     const parsed = createIssueSchema.safeParse(rawBody);
@@ -67,8 +111,8 @@ export async function POST(req: NextRequest) {
     const d = parsed.data;
     const title =
       d.title?.trim() || `Vol. ${d.volume} No. ${d.number} (${d.year}): Jurnal Ilmiah Peuradeun`;
-    const isCurrent = Boolean(d.isCurrent);
-    const isPublished = d.isPublished !== false;
+    const isCurrent = d.isCurrent === true || d.isCurrent === "true";
+    const isPublished = d.isPublished !== false && d.isPublished !== "false";
     const publishedAt = parseSafeDate(d.publishedAt) || new Date();
 
     if (isCurrent) {
@@ -82,6 +126,7 @@ export async function POST(req: NextRequest) {
         year: d.year,
         title,
         description: d.description?.trim() || null,
+        coverImage: uploadedCover?.publicUrl || d.coverImage || "/images/peuradeun/journal-cover.jpg",
         isCurrent,
         isPublished,
         publishedAt,
@@ -98,7 +143,7 @@ export async function POST(req: NextRequest) {
     revalidatePath(BASE_PATH);
     revalidatePath(`${BASE_PATH}/issue/current`);
     revalidatePath(`${BASE_PATH}/issue/archive`);
-    return NextResponse.json({ issue }, { status: 201 });
+    return NextResponse.json({ issue, coverCompression: uploadedCover }, { status: 201 });
   } catch (err) {
     return safeApiError("api/issues POST", err, "Failed to create issue.", 500);
   }
