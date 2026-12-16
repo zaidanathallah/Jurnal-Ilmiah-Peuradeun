@@ -47,6 +47,7 @@ test-results/
 deploy-cpanel/
 deploy-cpanel.zip
 database-synced.sql
+database-mariadb.sql
 
 # OS & Editor
 .DS_Store
