@@ -1,6 +1,7 @@
 # Environment & Secrets (NEVER commit secrets)
 .env
 .env.*
+.env_*
 !.env.example
 *.pem
 *.key

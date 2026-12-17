@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { BASE_PATH } from "@/lib/ojs-constants";
+import { getDashboardSubmissionsQueue } from "@/lib/queries";
 import { OjsShell } from "@/components/peuradeun/OjsShell";
 import { EditorialDashboardClient } from "@/components/peuradeun/EditorialDashboardClient";
 
@@ -22,56 +23,8 @@ export default async function SubmissionsDashboardPage() {
 
   const editorial = isEditorialRole(session.role);
 
-  const dashboardSelect = {
-    id: true,
-    title: true,
-    subtitle: true,
-    abstract: true,
-    keywords: true,
-    section: true,
-    status: true,
-    doi: true,
-    pages: true,
-    issueId: true,
-    manuscriptName: true,
-    manuscriptPath: true,
-    createdAt: true,
-    publishedAt: true,
-    issue: { select: { id: true, title: true, volume: true, number: true, year: true } },
-    authors: { orderBy: { order: "asc" as const } },
-    galleys: true,
-    reviews: {
-      include: { reviewer: { select: { id: true, fullName: true, email: true } } },
-      orderBy: { createdAt: "desc" as const },
-    },
-    logs: { orderBy: { createdAt: "desc" as const }, take: 15 },
-  };
-
   const [articles, issues, reviewers] = await Promise.all([
-    editorial
-      ? Promise.all([
-          prisma.article.findMany({
-            where: { status: { not: "PUBLISHED" } },
-            select: dashboardSelect,
-            orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-          }),
-          prisma.article.findMany({
-            where: { status: "PUBLISHED" },
-            select: dashboardSelect,
-            orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
-            take: 80,
-          }),
-        ]).then(([pending, published]) => [...pending, ...published])
-      : prisma.article.findMany({
-          where: {
-            OR: [
-              { submitterId: session.userId },
-              { reviews: { some: { reviewerId: session.userId } } },
-            ],
-          },
-          select: dashboardSelect,
-          orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-        }),
+    getDashboardSubmissionsQueue({ editorial, userId: session.userId }),
     prisma.issue.findMany({
       select: { id: true, volume: true, number: true, year: true, title: true, isCurrent: true },
       orderBy: [{ year: "desc" }, { volume: "desc" }, { number: "desc" }],

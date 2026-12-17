@@ -182,7 +182,7 @@ export function EditorialDashboardClient({
   const [createdArticleId, setCreatedArticleId] = useState<number | null>(null);
 
   async function reloadQueue(nextSelectId?: number) {
-    const res = await fetch("/api/articles", { cache: "no-store" });
+    const res = await fetch("/api/articles?queue=1", { cache: "no-store" });
     const data = await res.json();
     if (data.articles) {
       setArticles(data.articles);
@@ -861,13 +861,13 @@ export function EditorialDashboardClient({
                   )}
 
                   {/* Audit Log */}
-                  {selectedArticle.logs.length > 0 && (
+                  {(selectedArticle.logs?.length ?? 0) > 0 && (
                     <div className="border-t border-[#e4e2ec] pt-3">
                       <div className="font-display text-[11px] font-bold uppercase tracking-wider text-[#5d5f73] mb-2">
                         Editorial History
                       </div>
                       <div className="space-y-1 max-h-40 overflow-y-auto text-[11.5px] font-display">
-                        {selectedArticle.logs.map((l) => (
+                        {(selectedArticle.logs || []).map((l) => (
                           <div key={l.id} className="flex justify-between gap-2 text-[#3c3e52]">
                             <span>
                               <strong>{l.actorName || "System"}</strong>: {l.action}

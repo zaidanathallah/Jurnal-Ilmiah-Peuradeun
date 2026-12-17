@@ -235,18 +235,18 @@ export function EmailLogsTab({
             </span>
           </div>
           {smtp && (
-            <div className="grid grid-cols-2 gap-2 font-display text-xs bg-[#f7f7fd] p-3 rounded-xl">
-              <div>
+            <div className="grid grid-cols-2 gap-3 font-display text-xs bg-[#f7f7fd] p-3 rounded-xl">
+              <div className="min-w-0">
                 <span className="text-[#5d5f73] block text-[10px] uppercase font-bold">Host</span>
-                <strong>{smtp.host}:{smtp.port}</strong>
+                <strong className="break-all block">{smtp.host}:{smtp.port}</strong>
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[#5d5f73] block text-[10px] uppercase font-bold">From</span>
-                <strong className="break-all">{smtp.fromName} &lt;{smtp.fromEmail}&gt;</strong>
+                <strong className="break-all block">{smtp.fromName} &lt;{smtp.fromEmail}&gt;</strong>
               </div>
-              <div className="col-span-2">
+              <div className="col-span-2 min-w-0">
                 <span className="text-[#5d5f73] block text-[10px] uppercase font-bold">APP_BASE_URL</span>
-                <strong className="break-all">{smtp.appBaseUrl}</strong>
+                <strong className="break-all block">{smtp.appBaseUrl}</strong>
               </div>
             </div>
           )}

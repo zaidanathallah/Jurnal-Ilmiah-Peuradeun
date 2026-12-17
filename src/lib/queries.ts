@@ -109,3 +109,62 @@ export async function getPublishedAnnouncements(limit = 20) {
     take: limit,
   });
 }
+
+export const DASHBOARD_ARTICLE_SELECT = {
+  id: true,
+  title: true,
+  subtitle: true,
+  abstract: true,
+  keywords: true,
+  section: true,
+  status: true,
+  doi: true,
+  pages: true,
+  issueId: true,
+  submitterId: true,
+  manuscriptName: true,
+  manuscriptPath: true,
+  createdAt: true,
+  publishedAt: true,
+  issue: { select: { id: true, title: true, volume: true, number: true, year: true } },
+  authors: { orderBy: { order: "asc" as const } },
+  galleys: true,
+  reviews: {
+    include: { reviewer: { select: { id: true, fullName: true, email: true } } },
+    orderBy: { createdAt: "desc" as const },
+  },
+  logs: { orderBy: { createdAt: "desc" as const }, take: 15 },
+};
+
+export async function getDashboardSubmissionsQueue(opts: {
+  editorial: boolean;
+  userId: string;
+}) {
+  if (opts.editorial) {
+    const [pending, published] = await Promise.all([
+      prisma.article.findMany({
+        where: { status: { not: "PUBLISHED" } },
+        select: DASHBOARD_ARTICLE_SELECT,
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      }),
+      prisma.article.findMany({
+        where: { status: "PUBLISHED" },
+        select: DASHBOARD_ARTICLE_SELECT,
+        orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+        take: 80,
+      }),
+    ]);
+    return [...pending, ...published];
+  }
+
+  return prisma.article.findMany({
+    where: {
+      OR: [
+        { submitterId: opts.userId },
+        { reviews: { some: { reviewerId: opts.userId } } },
+      ],
+    },
+    select: DASHBOARD_ARTICLE_SELECT,
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+  });
+}

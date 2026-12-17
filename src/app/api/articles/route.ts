@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
+import { getDashboardSubmissionsQueue } from "@/lib/queries";
 import { processUploadedArticleDocument, type ProcessedArticleDocument } from "@/lib/upload-pipeline";
 import {
   getClientIp,
@@ -28,11 +29,31 @@ export async function GET(req: NextRequest) {
     const status = (sp.get("status") || "").trim();
     const issueId = sp.get("issueId") ? Number(sp.get("issueId")) : undefined;
     const mine = sp.get("mine") === "1";
+    const queue = sp.get("queue") === "1";
     const dateFrom = parseSafeDate(sp.get("dateFrom"));
     const dateTo = parseSafeDate(sp.get("dateTo"));
 
     const session = await getCurrentSession();
     const editorial = isEditorialRole(session?.role);
+
+    if (queue) {
+      if (!session) {
+        return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+      }
+      const queueArticles = await getDashboardSubmissionsQueue({
+        editorial,
+        userId: session.userId,
+      });
+      return NextResponse.json({ articles: queueArticles });
+    }
+
+    if (editorial && !q && !author && !status && !issueId && !mine && session) {
+      const queueArticles = await getDashboardSubmissionsQueue({
+        editorial: true,
+        userId: session.userId,
+      });
+      return NextResponse.json({ articles: queueArticles });
+    }
 
     const where: Record<string, unknown> = {};
 
