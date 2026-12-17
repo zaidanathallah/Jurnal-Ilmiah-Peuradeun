@@ -112,6 +112,8 @@ export async function getPublishedAnnouncements(limit = 20) {
 
 export const DASHBOARD_ARTICLE_SELECT = {
   id: true,
+  sourceOrigin: true,
+  upstreamUrl: true,
   title: true,
   subtitle: true,
   abstract: true,

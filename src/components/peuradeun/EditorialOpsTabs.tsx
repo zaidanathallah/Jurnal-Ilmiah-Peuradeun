@@ -218,14 +218,14 @@ export function EmailLogsTab({
     <div className="space-y-4">
       {/* SMTP Config Card */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-[#e4e2ec] bg-white p-5 space-y-2.5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="m-0 font-display text-sm font-bold text-[#0f14b6] flex items-center gap-2">
-              <Mail size={16} className="text-[#c9a227]" />
+        <div className="rounded-2xl border border-[#e4e2ec] bg-white p-5 space-y-2.5 shadow-sm min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="m-0 font-display text-sm font-bold text-[#0f14b6] flex items-center gap-2 min-w-0">
+              <Mail size={16} className="text-[#c9a227] shrink-0" />
               <span>SMTP Configuration Status</span>
             </h2>
             <span
-              className={`rounded-full px-2.5 py-0.5 font-display text-[10.5px] font-bold border ${
+              className={`shrink-0 rounded-full px-2.5 py-0.5 font-display text-[10.5px] font-bold border ${
                 smtp?.configured
                   ? "bg-[#e7f6ee] text-[#17784a] border-[#bfe3cf]"
                   : "bg-[#fbf3dc] text-[#8a6a0e] border-[#e7cf86]"
@@ -235,18 +235,24 @@ export function EmailLogsTab({
             </span>
           </div>
           {smtp && (
-            <div className="grid grid-cols-2 gap-3 font-display text-xs bg-[#f7f7fd] p-3 rounded-xl">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 font-display text-xs bg-[#f7f7fd] p-3.5 rounded-xl min-w-0">
               <div className="min-w-0">
                 <span className="text-[#5d5f73] block text-[10px] uppercase font-bold">Host</span>
-                <strong className="break-all block">{smtp.host}:{smtp.port}</strong>
+                <strong className="block break-words [overflow-wrap:anywhere]">
+                  {smtp.host}:{smtp.port}
+                </strong>
               </div>
               <div className="min-w-0">
                 <span className="text-[#5d5f73] block text-[10px] uppercase font-bold">From</span>
-                <strong className="break-all block">{smtp.fromName} &lt;{smtp.fromEmail}&gt;</strong>
+                <strong className="block break-words [overflow-wrap:anywhere]">
+                  {smtp.fromName} &lt;{smtp.fromEmail}&gt;
+                </strong>
               </div>
-              <div className="col-span-2 min-w-0">
+              <div className="sm:col-span-2 min-w-0">
                 <span className="text-[#5d5f73] block text-[10px] uppercase font-bold">APP_BASE_URL</span>
-                <strong className="break-all block">{smtp.appBaseUrl}</strong>
+                <strong className="block break-words [overflow-wrap:anywhere]">
+                  {smtp.appBaseUrl}
+                </strong>
               </div>
             </div>
           )}

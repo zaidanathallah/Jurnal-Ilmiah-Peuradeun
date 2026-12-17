@@ -1,8 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession, isEditorialRole } from "@/lib/auth";
 import { processUploadedArticleDocument, type ProcessedArticleDocument } from "@/lib/upload-pipeline";
+import { assertInsideDir, STORAGE_ROOT } from "@/lib/storage";
 import { BASE_PATH } from "@/lib/ojs-constants";
 import {
   getClientIp,
@@ -463,15 +466,6 @@ export async function DELETE(
     if (!session) {
       return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     }
-    if (!isEditorialRole(session.role)) {
-      logSecurityEvent("FORBIDDEN_ACCESS", {
-        ip: getClientIp(req),
-        userId: session.userId,
-        role: session.role,
-        path: req.nextUrl.pathname,
-      });
-      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-    }
 
     const { id } = await context.params;
     const articleId = Number(id);
@@ -479,16 +473,121 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid article ID." }, { status: 400 });
     }
 
-    await prisma.article.delete({ where: { id: articleId } });
+    const existing = await prisma.article.findUnique({
+      where: { id: articleId },
+      include: {
+        galleys: { select: { id: true, filePath: true } },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Article not found." }, { status: 404 });
+    }
+
+    const isAdminOrChief = session.role === "ADMIN" || session.role === "EDITOR_IN_CHIEF";
+    const isAuthorDraftOwner =
+      session.role === "AUTHOR" &&
+      existing.submitterId === session.userId &&
+      existing.status === "DRAFT";
+
+    if (!isAdminOrChief && !isAuthorDraftOwner) {
+      logSecurityEvent("FORBIDDEN_ACCESS", {
+        ip: getClientIp(req),
+        userId: session.userId,
+        role: session.role,
+        path: req.nextUrl.pathname,
+      });
+      return NextResponse.json(
+        {
+          error:
+            "Only ADMIN or EDITOR_IN_CHIEF may delete queued or published submissions.",
+        },
+        { status: 403 }
+      );
+    }
+
+    // Collect deduplicated storage file paths attached to this submission before DB deletion
+    const candidateRelPaths = new Set<string>();
+    if (existing.manuscriptPath) candidateRelPaths.add(existing.manuscriptPath);
+    for (const g of existing.galleys) {
+      if (g.filePath) candidateRelPaths.add(g.filePath);
+    }
+
+    // Preserve EmailLog audit rows by setting articleId=null inside transaction,
+    // and remove all child rows cleanly before deleting Article.
+    await prisma.$transaction(async (tx) => {
+      await tx.emailLog.updateMany({
+        where: { articleId },
+        data: { articleId: null },
+      });
+      await tx.editorialLog.deleteMany({ where: { articleId } });
+      await tx.reviewAssignment.deleteMany({ where: { articleId } });
+      await tx.articleGalley.deleteMany({ where: { articleId } });
+      await tx.citationReference.deleteMany({ where: { articleId } });
+      await tx.articleAuthor.deleteMany({ where: { articleId } });
+      await tx.article.delete({ where: { id: articleId } });
+    });
+
+    // Safely unlink unreferenced physical files strictly inside STORAGE_ROOT
+    const filesRemoved: string[] = [];
+    const filesMissing: string[] = [];
+    const filesSkipped: string[] = [];
+
+    for (const rawRelPath of candidateRelPaths) {
+      const normalizedRel = rawRelPath.replace(/^\/+/, "").trim();
+      if (!normalizedRel || normalizedRel.includes("\0") || normalizedRel.includes("..")) {
+        filesSkipped.push(rawRelPath);
+        continue;
+      }
+
+      // Skip unlinking if another article or galley still references the same path
+      const [otherManuscriptCount, otherGalleyCount] = await Promise.all([
+        prisma.article.count({ where: { manuscriptPath: rawRelPath } }),
+        prisma.articleGalley.count({ where: { filePath: rawRelPath } }),
+      ]);
+      if (otherManuscriptCount > 0 || otherGalleyCount > 0) {
+        filesSkipped.push(`${rawRelPath} (shared reference)`);
+        continue;
+      }
+
+      try {
+        const candidateAbs = path.resolve(process.cwd(), normalizedRel);
+        const safeAbs = assertInsideDir(STORAGE_ROOT, candidateAbs);
+        await fs.promises.unlink(safeAbs);
+        filesRemoved.push(normalizedRel);
+      } catch (err) {
+        const code = err && typeof err === "object" && "code" in err ? String(err.code) : "";
+        if (code === "ENOENT") {
+          filesMissing.push(normalizedRel);
+        } else {
+          filesSkipped.push(normalizedRel);
+        }
+      }
+    }
+
     logSecurityEvent("ADMIN_ARTICLE_DELETED", {
       ip: getClientIp(req),
       actorId: session.userId,
+      role: session.role,
       articleId,
+      sourceOrigin: existing.sourceOrigin,
+      filesRemovedCount: filesRemoved.length,
     });
 
     revalidatePath(BASE_PATH);
+    revalidatePath(`${BASE_PATH}/issue/current`);
+    revalidatePath(`${BASE_PATH}/issue/archive`);
+    revalidatePath(`${BASE_PATH}/search`);
     revalidatePath("/", "layout");
-    return NextResponse.json({ ok: true });
+
+    return NextResponse.json({
+      ok: true,
+      deletedArticleId: articleId,
+      title: existing.title,
+      sourceOrigin: existing.sourceOrigin,
+      filesRemoved,
+      filesMissing,
+      filesSkipped,
+    });
   } catch (err) {
     return safeApiError("api/articles/[id] DELETE", err, "Failed to delete article.", 500);
   }

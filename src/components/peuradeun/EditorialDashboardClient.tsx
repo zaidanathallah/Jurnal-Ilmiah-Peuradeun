@@ -42,6 +42,8 @@ export interface DashboardReviewerOption {
 
 export interface DashboardArticle {
   id: number;
+  sourceOrigin?: string;
+  upstreamUrl?: string | null;
   title: string;
   subtitle: string | null;
   abstract: string;
@@ -132,6 +134,7 @@ export function EditorialDashboardClient({
     "MANAGING_EDITOR",
     "SECTION_EDITOR",
   ].includes(session.role);
+  const canDeleteSubmission = session.role === "ADMIN" || session.role === "EDITOR_IN_CHIEF";
 
   const [tab, setTab] = useState<"queue" | "wizard" | "emails" | "sync">("queue");
   const [articles, setArticles] = useState<DashboardArticle[]>(initialArticles);
@@ -156,6 +159,9 @@ export function EditorialDashboardClient({
   const [pubGalleyFile, setPubGalleyFile] = useState<File | null>(null);
   const [stageNote, setStageNote] = useState("");
   const [busyAction, setBusyAction] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DashboardArticle | null>(null);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
+  const [deletingArticle, setDeletingArticle] = useState(false);
 
   // 5-Step Author Submission Wizard state
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
@@ -290,6 +296,55 @@ export function EditorialDashboardClient({
       });
     } finally {
       setBusyAction(false);
+    }
+  }
+
+  async function handleConfirmDeleteSubmission() {
+    if (!deleteTarget) return;
+    setDeletingArticle(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/articles/${deleteTarget.id}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete submission.");
+      }
+
+      const deletedId = deleteTarget.id;
+      const deletedTitle = deleteTarget.title;
+      const remaining = articles.filter((a) => a.id !== deletedId);
+      setArticles(remaining);
+
+      const nextArticle =
+        remaining.find((a) => (filterStatus === "ALL" ? true : a.status === filterStatus)) ||
+        remaining[0] ||
+        null;
+      if (nextArticle) {
+        selectArticleForEdit(nextArticle);
+      } else {
+        setSelectedId(null);
+      }
+
+      setDeleteTarget(null);
+      setDeleteConfirmInput("");
+      const fileCount = Array.isArray(data.filesRemoved) ? data.filesRemoved.length : 0;
+      setFeedback({
+        type: "ok",
+        msg: `Submission #${deletedId} ("${deletedTitle}") permanently deleted${
+          fileCount > 0 ? ` along with ${fileCount} stored file(s)` : ""
+        }.`,
+      });
+      router.refresh();
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        msg: err instanceof Error ? err.message : "Failed to delete submission",
+      });
+    } finally {
+      setDeletingArticle(false);
     }
   }
 
@@ -526,7 +581,7 @@ export function EditorialDashboardClient({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Queue List */}
-            <div className="lg:col-span-5 space-y-2.5">
+            <div className="lg:col-span-5 min-w-0 space-y-2.5">
               {filteredArticles.length === 0 ? (
                 <div className="rounded-xl border border-[#e4e2ec] bg-white p-6 text-center text-xs font-display text-[#5d5f73]">
                   No submissions match this filter.
@@ -567,9 +622,9 @@ export function EditorialDashboardClient({
             </div>
 
             {/* Selected Submission Detail & Editorial Controls */}
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-7 min-w-0">
               {selectedArticle ? (
-                <div className="rounded-2xl border border-[#e4e2ec] bg-white p-5 space-y-5 shadow-sm">
+                <div className="rounded-2xl border border-[#e4e2ec] bg-white p-5 space-y-5 shadow-sm min-w-0">
                   <div className="border-b border-[#e4e2ec] pb-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                       <span className="font-display text-xs font-bold text-[#8a6a0e] uppercase">
@@ -631,7 +686,7 @@ export function EditorialDashboardClient({
 
                   {/* Workflow Stage Controls (Editors) */}
                   {isEditor && (
-                    <div className="rounded-xl border border-[#e4e2ec] bg-[#f7f7fd] p-4 space-y-3">
+                    <div className="rounded-xl border border-[#e4e2ec] bg-[#f7f7fd] p-4 space-y-3 min-w-0">
                       <div className="font-display text-xs font-bold uppercase tracking-wider text-[#0f14b6]">
                         Editorial Stage Transitions
                       </div>
@@ -666,11 +721,11 @@ export function EditorialDashboardClient({
 
                       {/* Assign Reviewer */}
                       {reviewers.length > 0 && (
-                        <div className="pt-2 border-t border-[#e4e2ec] flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                        <div className="pt-2 border-t border-[#e4e2ec] flex flex-col sm:flex-row gap-2 items-stretch sm:items-center min-w-0">
                           <select
                             value={assignReviewerId}
                             onChange={(e) => setAssignReviewerId(e.target.value)}
-                            className="flex-1 rounded-lg border border-[#dcdde6] bg-white px-2.5 py-1.5 font-display text-xs"
+                            className="w-full max-w-full min-w-0 flex-1 rounded-lg border border-[#dcdde6] bg-white px-2.5 py-1.5 font-display text-xs"
                           >
                             {reviewers.map((r) => (
                               <option key={r.id} value={r.id}>
@@ -682,7 +737,7 @@ export function EditorialDashboardClient({
                             type="button"
                             disabled={busyAction}
                             onClick={() => handleAssignReviewer(selectedArticle.id)}
-                            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#0f14b6] px-4 py-1.5 font-display text-xs font-bold text-white hover:bg-[#c9a227] hover:text-[#221864]"
+                            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#0f14b6] px-4 py-1.5 font-display text-xs font-bold text-white hover:bg-[#c9a227] hover:text-[#221864]"
                           >
                             <UserPlus size={13} />
                             <span>Assign Reviewer</span>
@@ -878,6 +933,36 @@ export function EditorialDashboardClient({
                             </span>
                           </div>
                         ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Danger Zone (Strictly ADMIN / EDITOR_IN_CHIEF) */}
+                  {canDeleteSubmission && (
+                    <div className="rounded-xl border border-[#efb7bd] bg-[#fdecee]/60 p-4 space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="font-display text-xs font-bold uppercase tracking-wider text-[#b4232f]">
+                            Danger Zone
+                          </div>
+                          <p className="m-0 text-[11.5px] text-[#5d5f73] leading-relaxed">
+                            Permanently remove submission #{selectedArticle.id}, associated database
+                            records (authors, reviews, galleys, logs), and stored manuscript/galley
+                            files. EmailLog history is preserved.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyAction || deletingArticle}
+                          onClick={() => {
+                            setDeleteConfirmInput("");
+                            setDeleteTarget(selectedArticle);
+                          }}
+                          className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full border border-[#b4232f] bg-[#b4232f] px-4 py-1.5 font-display text-xs font-bold text-white hover:bg-[#8e1a24] transition-colors disabled:opacity-60"
+                        >
+                          <Trash2 size={13} />
+                          <span>Hapus Submission</span>
+                        </button>
                       </div>
                     </div>
                   )}
@@ -1306,6 +1391,109 @@ export function EditorialDashboardClient({
 
       {/* TAB 4: UPSTREAM AUTO-SYNC & STORAGE MONITOR (Editors) */}
       {tab === "sync" && isEditor && <UpstreamSyncTab onFeedback={setFeedback} />}
+
+      {/* Delete Submission Confirmation Modal */}
+      {deleteTarget && canDeleteSubmission && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-submission-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-[#efb7bd] bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-display text-[11px] font-bold uppercase tracking-wider text-[#b4232f]">
+                  Konfirmasi Penghapusan Permanen
+                </div>
+                <h3
+                  id="delete-submission-title"
+                  className="font-display text-lg font-bold text-[#1d1d2b] m-0 mt-1"
+                >
+                  Hapus Submission #{deleteTarget.id}?
+                </h3>
+              </div>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-display text-[10.5px] font-bold ${
+                  STATUS_BADGE[deleteTarget.status] || "bg-gray-100 text-gray-700"
+                }`}
+              >
+                {deleteTarget.status}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-[#e4e2ec] bg-[#f7f7fd] p-3.5 text-xs space-y-1">
+              <div className="font-display font-bold text-[#0f14b6]">
+                #{deleteTarget.id} · {deleteTarget.title}
+              </div>
+              <div className="text-[#5d5f73]">
+                Penulis:{" "}
+                {deleteTarget.authors.map((a) => a.fullName).join(", ") || "Tidak tercatat"}
+              </div>
+            </div>
+
+            {deleteTarget.status === "PUBLISHED" && (
+              <div className="rounded-xl border border-[#b4232f]/40 bg-[#fdecee] p-3.5 text-xs text-[#8e1a24] space-y-2">
+                <div className="font-display font-bold flex items-center gap-1.5">
+                  <AlertCircle size={15} />
+                  <span>PERINGATAN EXTRA: Naskah Ini Berstatus PUBLISHED</span>
+                </div>
+                <p className="m-0 leading-relaxed">
+                  Menghapus artikel terbit akan mencabutnya dari halaman Current Issue, Archives,
+                  OAI-PMH, dan RSS Feeds serta menghapus file PDF Galley fisik di server.
+                </p>
+                <label className="block font-display font-semibold pt-1">
+                  Ketik ulang ID artikel (<strong>{deleteTarget.id}</strong>) untuk konfirmasi:
+                  <input
+                    type="text"
+                    value={deleteConfirmInput}
+                    onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                    placeholder={String(deleteTarget.id)}
+                    className="mt-1.5 w-full rounded-lg border border-[#efb7bd] bg-white px-3 py-1.5 font-display text-xs text-[#1d1d2b]"
+                  />
+                </label>
+              </div>
+            )}
+
+            {deleteTarget.sourceOrigin === "UPSTREAM" && (
+              <div className="rounded-xl border border-[#e7cf86] bg-[#fbf3dc] p-3 text-xs text-[#6b520a] leading-relaxed">
+                <strong>Catatan Upstream Auto-Sync:</strong> Artikel ini berasal dari sinkronisasi
+                upstream (<code>sourceOrigin: UPSTREAM</code>). Apabila dihapus di aplikasi ini
+                namun artikel masih ada di sumber asli{" "}
+                <code>journal.scadindependent.org</code>, sinkronisasi ulang (manual atau cron) akan
+                mengimpor kembali artikel ini secara otomatis.
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingArticle}
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteConfirmInput("");
+                }}
+                className="rounded-full border border-[#dcdde6] bg-white px-4 py-2 font-display text-xs font-bold text-[#5d5f73] hover:bg-[#f7f7fd]"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deletingArticle ||
+                  (deleteTarget.status === "PUBLISHED" &&
+                    deleteConfirmInput.trim() !== String(deleteTarget.id))
+                }
+                onClick={handleConfirmDeleteSubmission}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#b4232f] px-5 py-2 font-display text-xs font-bold text-white hover:bg-[#8e1a24] disabled:opacity-50"
+              >
+                <Trash2 size={13} />
+                <span>{deletingArticle ? "Menghapus..." : "Hapus Permanen"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -10,7 +10,8 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
-    "db:sync": "tsx prisma/sync-live-peuradeun.ts"
+    "db:sync": "tsx prisma/sync-live-peuradeun.ts",
+    "pack:cpanel": "node scripts/pack-cpanel.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
