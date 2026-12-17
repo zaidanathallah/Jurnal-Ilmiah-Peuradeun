@@ -154,6 +154,7 @@ export function EditorialDashboardClient({
   const [pubDate, setPubDate] = useState(new Date().toISOString().slice(0, 10));
   const [pubStamp, setPubStamp] = useState(true);
   const [pubGalleyFile, setPubGalleyFile] = useState<File | null>(null);
+  const [stageNote, setStageNote] = useState("");
   const [busyAction, setBusyAction] = useState(false);
 
   // 5-Step Author Submission Wizard state
@@ -262,12 +263,26 @@ export function EditorialDashboardClient({
         method: "PATCH",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, logAction: `Moved submission to ${status}` }),
+        body: JSON.stringify({
+          status,
+          logAction: `Moved submission to ${status}`,
+          logNotes: stageNote.trim() || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update stage");
+      setStageNote("");
       await reloadQueue(articleId);
-      setFeedback({ type: "ok", msg: `Submission #${articleId} moved to ${status}.` });
+      const em = data.emailNotification;
+      const emailSummary = em
+        ? em.recipients?.length
+          ? ` | Email ${em.status} to ${em.recipients.join(", ")}`
+          : ` | Email ${em.status}${em.errorMessage ? ` (${em.errorMessage})` : ""}`
+        : "";
+      setFeedback({
+        type: em?.status === "FAILED" ? "err" : "ok",
+        msg: `Submission #${articleId} moved to ${status}.${emailSummary}`,
+      });
     } catch (err) {
       setFeedback({
         type: "err",
@@ -620,6 +635,14 @@ export function EditorialDashboardClient({
                       <div className="font-display text-xs font-bold uppercase tracking-wider text-[#0f14b6]">
                         Editorial Stage Transitions
                       </div>
+                      <input
+                        type="text"
+                        value={stageNote}
+                        onChange={(e) => setStageNote(e.target.value)}
+                        placeholder="Optional note to author (included in stage notification email)..."
+                        maxLength={1000}
+                        className="w-full rounded-lg border border-[#dcdde6] bg-white px-2.5 py-1.5 font-display text-xs text-[#1d1d2b]"
+                      />
                       <div className="flex flex-wrap gap-1.5 font-display text-[11px]">
                         {[
                           ["UNDER_REVIEW", "Send to Review"],

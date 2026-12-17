@@ -18,7 +18,7 @@ import {
   verifyCsrfOrigin,
 } from "@/lib/security";
 import { publishArticleSchema } from "@/lib/validators";
-import { sendArticlePublishedEmail } from "@/lib/mailer";
+import { buildArticleEmailTargets, sendArticlePublishedEmail } from "@/lib/mailer";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -288,6 +288,7 @@ export async function POST(
       include: {
         issue: true,
         authors: { orderBy: { order: "asc" } },
+        submitter: { select: { fullName: true, email: true } },
         galleys: true,
         references: { orderBy: { order: "asc" } },
       },
@@ -319,7 +320,7 @@ export async function POST(
       await sendArticlePublishedEmail({
         articleId: publishedArticle.id,
         title: publishedArticle.title,
-        authors: publishedArticle.authors,
+        authors: buildArticleEmailTargets(publishedArticle),
         volume: issue.volume,
         number: issue.number,
         year: issue.year,

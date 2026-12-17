@@ -186,9 +186,14 @@ async function createSampleArticlePdf(opts: {
 
 async function seedUsers() {
   const demoPasswordSeed = process.env.SEED_DEMO_CREDENTIAL || "DemoPass";
+  const editorEmail = (process.env.SEED_EDITOR_EMAIL || "editorjip@scadindependent.com").trim().toLowerCase();
+  const adminEmail = (process.env.SEED_ADMIN_EMAIL || "adminjip@scadindependent.com").trim().toLowerCase();
+  const reviewerEmail = (process.env.SEED_REVIEWER_EMAIL || "reviewerjip@scadindependent.com").trim().toLowerCase();
+  const authorEmail = (process.env.SEED_AUTHOR_EMAIL || "authorjip@scadindependent.com").trim().toLowerCase();
+
   const users = [
     {
-      email: "editor@peuradeun-demo.local",
+      email: editorEmail,
       username: "editor_demo",
       passwordHash: hashPassword(demoPasswordSeed === "DemoPass" ? "DemoEditor123!" : demoPasswordSeed),
       fullName: "Dr. Tabrani ZA, S.Pd.I., M.S.I., MA.",
@@ -198,7 +203,7 @@ async function seedUsers() {
       bio: "Editor-in-Chief of Jurnal Ilmiah Peuradeun (The Indonesian Journal of the Social Sciences).",
     },
     {
-      email: "admin@peuradeun-demo.local",
+      email: adminEmail,
       username: "admin_demo",
       passwordHash: hashPassword(demoPasswordSeed === "DemoPass" ? "DemoAdmin123!" : demoPasswordSeed),
       fullName: "Ramzi Murziqin, S.HI., MA.",
@@ -208,7 +213,7 @@ async function seedUsers() {
       bio: "Journal Manager and Managing Editor handling OJS 3 editorial systems and publishing infrastructure.",
     },
     {
-      email: "reviewer@peuradeun-demo.local",
+      email: reviewerEmail,
       username: "reviewer_demo",
       passwordHash: hashPassword(demoPasswordSeed === "DemoPass" ? "DemoReviewer123!" : demoPasswordSeed),
       fullName: "Prof. Dr. Reviewer Demo",
@@ -218,7 +223,7 @@ async function seedUsers() {
       bio: "Peer Reviewer specializing in Islamic economics, ASEAN institutional studies, and social sciences.",
     },
     {
-      email: "author@peuradeun-demo.local",
+      email: authorEmail,
       username: "author_demo",
       passwordHash: hashPassword(demoPasswordSeed === "DemoPass" ? "DemoAuthor123!" : demoPasswordSeed),
       fullName: "Arie Febriyansyah",
@@ -232,8 +237,9 @@ async function seedUsers() {
   const recordMap: Record<string, string> = {};
   for (const u of users) {
     const row = await prisma.user.upsert({
-      where: { email: u.email },
+      where: { username: u.username },
       update: {
+        email: u.email,
         fullName: u.fullName,
         affiliation: u.affiliation,
         country: u.country,
@@ -243,7 +249,7 @@ async function seedUsers() {
       },
       create: u,
     });
-    recordMap[u.email] = row.id;
+    recordMap[u.role] = row.id;
   }
   return recordMap;
 }
@@ -723,8 +729,8 @@ async function seedAttachedManuscript(opts: {
 async function main() {
   console.log("[seed] Initializing Jurnal Ilmiah Peuradeun database seed...");
   const users = await seedUsers();
-  const editorId = users["editor@peuradeun-demo.local"];
-  const authorId = users["author@peuradeun-demo.local"];
+  const editorId = users["EDITOR_IN_CHIEF"];
+  const authorId = users["AUTHOR"];
 
   await seedConfigAndStats();
   await seedStaticPages();

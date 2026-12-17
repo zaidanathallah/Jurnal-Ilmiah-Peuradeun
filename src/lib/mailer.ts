@@ -7,10 +7,24 @@ export type OjsEmailType =
   | "SUBMISSION_ACKNOWLEDGEMENT"
   | "NEW_SUBMISSION_ALERT"
   | "REVIEWER_INVITATION"
+  | "STAGE_UNDER_REVIEW"
+  | "STAGE_REVISION_REQUIRED"
+  | "STAGE_ACCEPTED"
+  | "STAGE_COPYEDITING"
+  | "STAGE_PRODUCTION"
+  | "STAGE_DECLINED"
   | "EDITORIAL_DECISION"
   | "ARTICLE_PUBLISHED"
   | "PASSWORD_RESET"
   | "TEST_EMAIL";
+
+export type EditorialStageKey =
+  | "UNDER_REVIEW"
+  | "REVISION_REQUIRED"
+  | "ACCEPTED"
+  | "COPYEDITING"
+  | "PRODUCTION"
+  | "DECLINED";
 
 export interface EmailAuthorTarget {
   fullName: string;
@@ -72,18 +86,70 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function sanitizeRecipients(emails: Array<string | null | undefined>): string[] {
+function isDummyLocalDomain(email: string): boolean {
+  const domain = email.split("@")[1]?.toLowerCase() || "";
+  return (
+    domain === "localhost" ||
+    domain.endsWith(".local") ||
+    domain.endsWith(".invalid") ||
+    domain.endsWith(".example") ||
+    domain === "example.com" ||
+    domain === "example.org" ||
+    domain === "example.net"
+  );
+}
+
+function sanitizeRecipients(
+  emails: Array<string | null | undefined>,
+  options?: { excludeDummyDomains?: boolean }
+): { valid: string[]; skippedDummy: string[] } {
   const seen = new Set<string>();
   const valid: string[] = [];
+  const skippedDummy: string[] = [];
   for (const raw of emails) {
     const clean = (raw || "").trim().toLowerCase();
     if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) continue;
-    if (!seen.has(clean)) {
-      seen.add(clean);
-      valid.push(clean);
+    if (seen.has(clean)) continue;
+    seen.add(clean);
+    if (options?.excludeDummyDomains && isDummyLocalDomain(clean)) {
+      skippedDummy.push(clean);
+      continue;
     }
+    valid.push(clean);
   }
-  return valid;
+  return { valid, skippedDummy };
+}
+
+export function buildArticleEmailTargets(article: {
+  authors?: Array<{ fullName: string; email?: string | null; isCorresponding?: boolean }>;
+  submitter?: { fullName?: string | null; email?: string | null } | null;
+}): EmailAuthorTarget[] {
+  const targets: EmailAuthorTarget[] = [];
+  const seenEmails = new Set<string>();
+
+  for (const a of article.authors || []) {
+    const emailClean = (a.email || "").trim().toLowerCase();
+    if (emailClean) {
+      if (seenEmails.has(emailClean)) continue;
+      seenEmails.add(emailClean);
+    }
+    targets.push({
+      fullName: a.fullName,
+      email: a.email || null,
+      isCorresponding: a.isCorresponding,
+    });
+  }
+
+  const subEmail = (article.submitter?.email || "").trim().toLowerCase();
+  if (subEmail && !seenEmails.has(subEmail)) {
+    targets.push({
+      fullName: article.submitter?.fullName || "Corresponding Author",
+      email: subEmail,
+      isCorresponding: true,
+    });
+  }
+
+  return targets;
 }
 
 function renderOjsEmailHtml(opts: {
@@ -158,6 +224,21 @@ async function pruneEmailLogs() {
   }
 }
 
+function isTransientSmtpError(err: unknown): boolean {
+  const rec = err && typeof err === "object" ? (err as { code?: unknown; message?: unknown }) : {};
+  const code = typeof rec.code === "string" ? rec.code.toUpperCase() : "";
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof rec.message === "string"
+        ? rec.message
+        : "";
+  if (["ETIMEDOUT", "ECONNECTION", "ESOCKET", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN"].includes(code)) {
+    return true;
+  }
+  return /timeout|timed out|greeting never received|connection closed|socket close/i.test(msg);
+}
+
 async function resolveTransporter(): Promise<{
   transporter: Transporter | null;
   mode: "SMTP" | "ETHEREAL" | "OFFLINE_SIM";
@@ -173,9 +254,9 @@ async function resolveTransporter(): Promise<{
         user: process.env.SMTP_USER!.trim(),
         pass: process.env.SMTP_PASS!.trim(),
       },
-      connectionTimeout: 8000,
-      greetingTimeout: 8000,
-      socketTimeout: 10000,
+      connectionTimeout: 15000,
+      greetingTimeout: 15000,
+      socketTimeout: 20000,
     });
     return { transporter, mode: "SMTP" };
   }
@@ -197,9 +278,9 @@ async function resolveTransporter(): Promise<{
         user: cachedEtherealAccount.user,
         pass: cachedEtherealAccount.pass,
       },
-      connectionTimeout: 5000,
-      greetingTimeout: 5000,
-      socketTimeout: 8000,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
     });
     return { transporter, mode: "ETHEREAL" };
   } catch (err) {
@@ -218,74 +299,136 @@ export async function sendAndLogEmail(params: {
   subject: string;
   text: string;
   html: string;
+  replyTo?: string | null;
 }): Promise<{
   status: "SENT" | "SIMULATED" | "FAILED";
+  messageId: string | null;
+  accepted: string[];
+  response: string | null;
   previewUrl: string | null;
   recipients: string[];
   errorMessage: string | null;
 }> {
-  const recipients = sanitizeRecipients(params.to);
   const cfg = getPublicSmtpSummary();
+  const { valid: recipients, skippedDummy } = sanitizeRecipients(params.to, {
+    excludeDummyDomains: cfg.configured,
+  });
 
   if (recipients.length === 0) {
+    const skipReason =
+      skippedDummy.length > 0
+        ? `Skipped live SMTP: dummy/local address excluded (${skippedDummy.join(", ")}).`
+        : "Skipped transport: no valid recipient email address provided.";
     await prisma.emailLog.create({
       data: {
         articleId: params.articleId ?? null,
-        recipients: "(no valid recipient email)",
+        recipients: skippedDummy.join(", ") || "(no valid recipient email)",
         subject: params.subject.slice(0, 490),
         type: params.type,
-        status: "SIMULATED",
-        errorMessage: "Skipped transport: no valid recipient email address provided.",
+        status: cfg.configured ? "FAILED" : "SIMULATED",
+        errorMessage: skipReason.slice(0, 1000),
       },
     });
     await pruneEmailLogs();
     return {
-      status: "SIMULATED",
+      status: cfg.configured ? "FAILED" : "SIMULATED",
+      messageId: null,
+      accepted: [],
+      response: null,
       previewUrl: null,
       recipients: [],
-      errorMessage: "No valid recipient email address provided.",
+      errorMessage: skipReason,
     };
   }
 
   let status: "SENT" | "SIMULATED" | "FAILED" = "SIMULATED";
+  let messageId: string | null = null;
+  let accepted: string[] = [];
+  let smtpResponse: string | null = null;
   let previewUrl: string | null = null;
   let errorMessage: string | null = null;
 
-  const resolved = await resolveTransporter();
+  const replyToAddress = (
+    params.replyTo ||
+    process.env.SMTP_REPLY_TO ||
+    process.env.EDITORIAL_NOTIFY_EMAIL ||
+    cfg.fromEmail
+  ).trim();
 
-  if (resolved.transporter) {
+  const mailOptions = {
+    from: `"${cfg.fromName}" <${cfg.fromEmail}>`,
+    replyTo: replyToAddress,
+    to: recipients.join(", "),
+    subject: params.subject,
+    text: params.text,
+    html: params.html,
+  };
+
+  let attempts = 0;
+  let retried = false;
+
+  while (attempts < 2) {
+    attempts += 1;
+    const resolved = await resolveTransporter();
+
+    if (!resolved.transporter) {
+      status = "SIMULATED";
+      errorMessage = `Local simulation logged (${resolved.error || "no SMTP credentials configured"})`;
+      break;
+    }
+
     try {
-      const info = await resolved.transporter.sendMail({
-        from: `"${cfg.fromName}" <${cfg.fromEmail}>`,
-        to: recipients.join(", "),
-        subject: params.subject,
-        text: params.text,
-        html: params.html,
-      });
+      const info = await resolved.transporter.sendMail(mailOptions);
+      messageId = typeof info.messageId === "string" ? info.messageId : null;
+      accepted = Array.isArray(info.accepted) ? info.accepted.map(String) : [];
+      smtpResponse = typeof info.response === "string" ? info.response : null;
 
       if (resolved.mode === "SMTP") {
         status = "SENT";
+        const dummyNote =
+          skippedDummy.length > 0 ? ` | excluded dummy: ${skippedDummy.join(",")}` : "";
+        errorMessage = `SMTP Accepted${retried ? " (retry)" : ""} | msgId=${
+          messageId || "-"
+        } | accepted=${accepted.join(",") || recipients.join(",")} | resp=${(
+          smtpResponse || "250 OK"
+        ).slice(0, 140)}${dummyNote}`.slice(0, 1000);
       } else {
         status = "SIMULATED";
         const ethUrl = nodemailer.getTestMessageUrl(info);
         previewUrl = typeof ethUrl === "string" ? ethUrl : null;
         if (!previewUrl) {
-          errorMessage = "Simulated via Ethereal SMTP.";
+          errorMessage = `Simulated via Ethereal SMTP | msgId=${messageId || "-"}`;
         }
       }
+      break;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "SMTP send error";
+      const code =
+        err && typeof err === "object" && "code" in err && typeof err.code === "string"
+          ? `[${err.code}] `
+          : "";
+
+      if (resolved.mode === "SMTP" && attempts === 1 && isTransientSmtpError(err)) {
+        retried = true;
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
+
       if (resolved.mode === "SMTP") {
         status = "FAILED";
-        errorMessage = msg.slice(0, 1000);
+        errorMessage = `${code}${msg}${retried ? " (after 1 retry)" : ""}`.slice(0, 1000);
       } else {
         status = "SIMULATED";
         errorMessage = `Local simulation logged (Ethereal send unreachable: ${msg.slice(0, 300)})`;
       }
+      break;
+    } finally {
+      try {
+        resolved.transporter.close();
+      } catch {
+        // ignore transporter close errors
+      }
     }
-  } else {
-    status = "SIMULATED";
-    errorMessage = `Local simulation logged (${resolved.error || "no SMTP credentials configured"})`;
   }
 
   await prisma.emailLog.create({
@@ -301,7 +444,15 @@ export async function sendAndLogEmail(params: {
   });
   await pruneEmailLogs();
 
-  return { status, previewUrl, recipients, errorMessage };
+  return {
+    status,
+    messageId,
+    accepted,
+    response: smtpResponse,
+    previewUrl,
+    recipients,
+    errorMessage,
+  };
 }
 
 /* =========================================================================
@@ -372,6 +523,7 @@ export async function sendNewSubmissionEditorialAlert(opts: {
   abstract?: string;
 }) {
   const homeUrl = getJournalHomeUrl();
+  const cfg = getPublicSmtpSummary();
   const editors = await prisma.user.findMany({
     where: {
       isActive: true,
@@ -379,18 +531,25 @@ export async function sendNewSubmissionEditorialAlert(opts: {
     },
     select: { email: true },
   });
-  let editorEmails = editors.map((e) => e.email);
+  let editorEmails = editors.map((e) => e.email).filter((e) => !isDummyLocalDomain(e));
   if (editorEmails.length === 0) {
-    const fallbackAdmin = await prisma.user.findFirst({
+    const fallbackAdmin = await prisma.user.findMany({
       where: { isActive: true, role: "ADMIN" },
       select: { email: true },
     });
-    if (fallbackAdmin?.email) editorEmails = [fallbackAdmin.email];
+    editorEmails = fallbackAdmin.map((a) => a.email).filter((e) => !isDummyLocalDomain(e));
+  }
+  const envNotify = (process.env.EDITORIAL_NOTIFY_EMAIL || "").trim();
+  if (envNotify) {
+    editorEmails.push(envNotify);
+  }
+  if (editorEmails.length === 0) {
+    editorEmails = [cfg.fromEmail];
   }
 
   const namesList = opts.authors.map((a) => a.fullName).join(", ");
   const excerpt = (opts.abstract || "").slice(0, 320);
-  const subject = `[JIP Editorial Alert] New Submission #${opts.articleId}: ${opts.title.slice(0, 90)}`;
+  const subject = `New Submission Received - Jurnal Ilmiah Peuradeun (JIP)`;
 
   const text = [
     "New Manuscript Submitted to Jurnal Ilmiah Peuradeun (JIP)",
@@ -501,6 +660,154 @@ export async function sendReviewerInvitationEmail(opts: {
   });
 }
 
+interface StageTemplateMeta {
+  logType: OjsEmailType;
+  stageLabel: string;
+  subject: string;
+  heading: string;
+  summary: string;
+  nextStep: string;
+}
+
+const EDITORIAL_STAGE_TEMPLATES: Record<EditorialStageKey, StageTemplateMeta> = {
+  UNDER_REVIEW: {
+    logType: "STAGE_UNDER_REVIEW",
+    stageLabel: "Under Peer Review",
+    subject: "Submission Under Peer Review - Jurnal Ilmiah Peuradeun (JIP)",
+    heading: "Submission Sent to Peer Review",
+    summary:
+      "Thank you for submitting your work to Jurnal Ilmiah Peuradeun (JIP). Your manuscript has passed initial editorial screening and has now been forwarded for double-blind peer review.",
+    nextStep:
+      "No action is required from you at this time. We will notify you as soon as the peer review evaluations are complete.",
+  },
+  REVISION_REQUIRED: {
+    logType: "STAGE_REVISION_REQUIRED",
+    stageLabel: "Revisions Required",
+    subject: "Revisions Required for Submission - Jurnal Ilmiah Peuradeun (JIP)",
+    heading: "Revisions Required",
+    summary:
+      "The editorial team has reviewed the evaluations for your submission to Jurnal Ilmiah Peuradeun (JIP). Revisions are requested before your manuscript can proceed to the next editorial stage.",
+    nextStep:
+      "Please log in to the journal submission portal to inspect editorial feedback and upload your revised manuscript.",
+  },
+  ACCEPTED: {
+    logType: "STAGE_ACCEPTED",
+    stageLabel: "Accepted for Publication",
+    subject: "Manuscript Acceptance Notification - Jurnal Ilmiah Peuradeun (JIP)",
+    heading: "Submission Accepted",
+    summary:
+      "We are pleased to inform you that your manuscript submitted to Jurnal Ilmiah Peuradeun (JIP) has been accepted for publication.",
+    nextStep:
+      "Your article will now move into the copyediting stage for language, citation, and style verification before final layout preparation.",
+  },
+  COPYEDITING: {
+    logType: "STAGE_COPYEDITING",
+    stageLabel: "Copyediting",
+    subject: "Copyediting Stage Notification - Jurnal Ilmiah Peuradeun (JIP)",
+    heading: "Manuscript Moved to Copyediting",
+    summary:
+      "Your manuscript in Jurnal Ilmiah Peuradeun (JIP) has now moved to the copyediting stage for final text, citation, and formatting alignment.",
+    nextStep:
+      "Please monitor your submission dashboard and registered email in case the copyeditor requests confirmation on any edits.",
+  },
+  PRODUCTION: {
+    logType: "STAGE_PRODUCTION",
+    stageLabel: "Production",
+    subject: "Production Stage Notification - Jurnal Ilmiah Peuradeun (JIP)",
+    heading: "Manuscript Sent to Production",
+    summary:
+      "Your manuscript in Jurnal Ilmiah Peuradeun (JIP) has entered the production stage for layout typesetting and PDF galley preparation.",
+    nextStep:
+      "You will receive a confirmation notification as soon as the issue and final PDF galley are published online.",
+  },
+  DECLINED: {
+    logType: "STAGE_DECLINED",
+    stageLabel: "Declined",
+    subject: "Manuscript Status Update - Jurnal Ilmiah Peuradeun (JIP)",
+    heading: "Manuscript Status Update",
+    summary:
+      "Thank you for submitting your work to Jurnal Ilmiah Peuradeun (JIP). Following careful editorial consideration, your manuscript cannot be accepted for publication in the journal.",
+    nextStep:
+      "We appreciate your interest in Jurnal Ilmiah Peuradeun (JIP) and hope you will consider submitting future manuscripts to our journal.",
+  },
+};
+
+export async function sendEditorialStageEmail(opts: {
+  articleId: number;
+  title: string;
+  stage: EditorialStageKey;
+  authors: EmailAuthorTarget[];
+  notes?: string | null;
+}) {
+  const homeUrl = getJournalHomeUrl();
+  const submissionsUrl = `${homeUrl}/submissions`;
+  const tmpl = EDITORIAL_STAGE_TEMPLATES[opts.stage];
+  const namesList =
+    opts.authors
+      .map((a) => a.fullName.trim())
+      .filter(Boolean)
+      .join(", ") || "Author";
+  const cleanNotes = (opts.notes || "").trim();
+
+  const text = [
+    `Dear Author's: ${namesList}`,
+    "",
+    tmpl.summary,
+    "",
+    `Manuscript ID: #${opts.articleId}`,
+    `Article Title: ${opts.title}`,
+    `Current Stage: ${tmpl.stageLabel}`,
+    cleanNotes ? `Editor Notes: ${cleanNotes}` : "",
+    "",
+    tmpl.nextStep,
+    `Submission Portal: ${submissionsUrl}`,
+    "",
+    "If you have any questions, please reply to this email or contact the Editorial Team.",
+    "",
+    "Yours sincerely,",
+    "Editorial Team",
+    "Jurnal Ilmiah Peuradeun (JIP)",
+    homeUrl,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const html = renderOjsEmailHtml({
+    badge: "Jurnal Ilmiah Peuradeun Editorial Notice",
+    heading: `${tmpl.heading} (#${opts.articleId})`,
+    bodyParagraphsHtml: [
+      `<p>Dear Author's: <strong>${escapeHtml(namesList)}</strong></p>`,
+      `<p>${escapeHtml(tmpl.summary)}</p>`,
+      `<div style="background:#f7f7fd;border:1px solid #dcdff3;border-radius:10px;padding:14px;margin:14px 0;font-size:13.5px;">
+        <div><strong>Manuscript ID:</strong> #${opts.articleId}</div>
+        <div style="margin-top:4px;"><strong>Article Title:</strong> ${escapeHtml(opts.title)}</div>
+        <div style="margin-top:4px;"><strong>Current Stage:</strong> ${escapeHtml(tmpl.stageLabel)}</div>
+        ${
+          cleanNotes
+            ? `<div style="margin-top:6px;"><strong>Editor Notes:</strong> ${escapeHtml(cleanNotes)}</div>`
+            : ""
+        }
+      </div>`,
+      `<p>${escapeHtml(tmpl.nextStep)}</p>`,
+      `<p>If you have any questions, please reply to this email or contact the Editorial Team.</p>`,
+      `<p style="margin-top:20px;">Yours sincerely,<br/><strong>Editorial Team</strong><br/>Jurnal Ilmiah Peuradeun (JIP)<br/><a href="${escapeHtml(
+        homeUrl
+      )}" style="color:#0f14b6;">${escapeHtml(homeUrl)}</a></p>`,
+    ],
+    ctaLabel: "View Submission Status",
+    ctaUrl: submissionsUrl,
+  });
+
+  return sendAndLogEmail({
+    type: tmpl.logType,
+    articleId: opts.articleId,
+    to: opts.authors.map((a) => a.email),
+    subject: tmpl.subject,
+    text,
+    html,
+  });
+}
+
 export async function sendEditorialDecisionEmail(opts: {
   articleId: number;
   title: string;
@@ -508,66 +815,12 @@ export async function sendEditorialDecisionEmail(opts: {
   authors: EmailAuthorTarget[];
   notes?: string | null;
 }) {
-  const homeUrl = getJournalHomeUrl();
-  const namesList =
-    opts.authors
-      .map((a) => a.fullName.trim())
-      .filter(Boolean)
-      .join(", ") || "Author";
-
-  const labelMap: Record<"ACCEPTED" | "REVISION_REQUIRED" | "DECLINED", string> = {
-    ACCEPTED: "Accept Submission",
-    REVISION_REQUIRED: "Revisions Required",
-    DECLINED: "Decline Submission",
-  };
-  const label = labelMap[opts.decision];
-  const subject = `Editorial Decision (${label}) — Jurnal Ilmiah Peuradeun (#${opts.articleId})`;
-
-  const text = [
-    `Dear ${namesList},`,
-    "",
-    `We have reached a decision regarding your submission to Jurnal Ilmiah Peuradeun (JIP), "${opts.title}" (#${opts.articleId}).`,
-    "",
-    `Our decision is: ${label}`,
-    opts.notes ? `\nEditor Notes:\n${opts.notes}` : "",
-    "",
-    `View full submission details: ${homeUrl}/submissions`,
-    "",
-    "Yours sincerely,",
-    "Editorial Team",
-    "Jurnal Ilmiah Peuradeun (JIP)",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  const html = renderOjsEmailHtml({
-    badge: "Editorial Decision Notification",
-    heading: `Decision: ${label}`,
-    bodyParagraphsHtml: [
-      `<p>Dear <strong>${escapeHtml(namesList)}</strong>,</p>`,
-      `<p>We have reached an editorial decision regarding your submission to <strong>Jurnal Ilmiah Peuradeun</strong>: &ldquo;<strong>${escapeHtml(
-        opts.title
-      )}</strong>&rdquo; (#${opts.articleId}).</p>`,
-      `<p><strong>Decision Status:</strong> <span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#eceefc;color:#0f14b6;font-weight:700;">${escapeHtml(
-        label
-      )}</span></p>`,
-      opts.notes
-        ? `<div style="background:#f7efd2;border-left:4px solid #c9a227;padding:10px 14px;border-radius:8px;margin:12px 0;"><strong>Editorial Comments:</strong><br/>${escapeHtml(
-            opts.notes
-          )}</div>`
-        : "",
-    ].filter(Boolean),
-    ctaLabel: "Open Submission Details",
-    ctaUrl: `${homeUrl}/submissions`,
-  });
-
-  return sendAndLogEmail({
-    type: "EDITORIAL_DECISION",
+  return sendEditorialStageEmail({
     articleId: opts.articleId,
-    to: opts.authors.map((a) => a.email),
-    subject,
-    text,
-    html,
+    title: opts.title,
+    stage: opts.decision,
+    authors: opts.authors,
+    notes: opts.notes,
   });
 }
 

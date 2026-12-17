@@ -109,7 +109,7 @@ export function EmailLogsTab({
   const [smtp, setSmtp] = useState<SmtpSummary | null>(null);
   const [logs, setLogs] = useState<EmailLogRow[]>([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [testTo, setTestTo] = useState(defaultEmail || "author@uum.edu.my");
+  const [testTo, setTestTo] = useState(defaultEmail || "info.jip@scadindependent.com");
   const [loading, setLoading] = useState(true);
   const [sendingTest, setSendingTest] = useState(false);
   const [deletingLogs, setDeletingLogs] = useState(false);

@@ -12,6 +12,7 @@ import {
 } from "@/lib/security";
 import { createArticleSchema } from "@/lib/validators";
 import {
+  buildArticleEmailTargets,
   sendNewSubmissionEditorialAlert,
   sendSubmissionAcknowledgementEmail,
 } from "@/lib/mailer";
@@ -299,23 +300,25 @@ export async function POST(req: NextRequest) {
       },
       include: {
         authors: { orderBy: { order: "asc" } },
+        submitter: { select: { fullName: true, email: true } },
         references: { orderBy: { order: "asc" } },
         galleys: true,
       },
     });
 
     if (article.status === "SUBMITTED") {
+      const emailTargets = buildArticleEmailTargets(article);
       try {
         await Promise.all([
           sendSubmissionAcknowledgementEmail({
             articleId: article.id,
             title: article.title,
-            authors: article.authors,
+            authors: emailTargets,
           }),
           sendNewSubmissionEditorialAlert({
             articleId: article.id,
             title: article.title,
-            authors: article.authors,
+            authors: emailTargets,
             abstract: article.abstract,
           }),
         ]);

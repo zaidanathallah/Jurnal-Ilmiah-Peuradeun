@@ -12,10 +12,22 @@ import {
 } from "@/lib/security";
 import { updateArticleSchema } from "@/lib/validators";
 import {
-  sendEditorialDecisionEmail,
+  buildArticleEmailTargets,
+  sendEditorialStageEmail,
   sendNewSubmissionEditorialAlert,
   sendSubmissionAcknowledgementEmail,
+  type EditorialStageKey,
 } from "@/lib/mailer";
+
+const STAGE_EMAIL_STATUS_MAP: Record<string, EditorialStageKey> = {
+  UNDER_REVIEW: "UNDER_REVIEW",
+  REVISION_REQUIRED: "REVISION_REQUIRED",
+  REVISIONS_REQUIRED: "REVISION_REQUIRED",
+  ACCEPTED: "ACCEPTED",
+  COPYEDITING: "COPYEDITING",
+  PRODUCTION: "PRODUCTION",
+  DECLINED: "DECLINED",
+};
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -332,6 +344,7 @@ export async function PATCH(
       data: updateData,
       include: {
         authors: { orderBy: { order: "asc" } },
+        submitter: { select: { fullName: true, email: true } },
         references: { orderBy: { order: "asc" } },
         galleys: true,
         issue: true,
@@ -351,53 +364,78 @@ export async function PATCH(
 
     if (updated.status === "PUBLISHED") {
       revalidatePath(BASE_PATH);
-    revalidatePath("/", "layout");
+      revalidatePath("/", "layout");
       revalidatePath(`${BASE_PATH}/article/view/${articleId}`);
       revalidatePath(`${BASE_PATH}/issue/current`);
     }
 
+    const emailTargets = buildArticleEmailTargets(updated);
+    let emailNotification: {
+      status: "SENT" | "SIMULATED" | "FAILED";
+      recipients: string[];
+      messageId: string | null;
+      response: string | null;
+      errorMessage: string | null;
+    } | null = null;
+
     try {
       if (existing.status === "DRAFT" && updated.status === "SUBMITTED") {
-        await Promise.all([
+        const [ackRes] = await Promise.all([
           sendSubmissionAcknowledgementEmail({
             articleId: updated.id,
             title: updated.title,
-            authors: updated.authors,
+            authors: emailTargets,
           }),
           sendNewSubmissionEditorialAlert({
             articleId: updated.id,
             title: updated.title,
-            authors: updated.authors,
+            authors: emailTargets,
             abstract: updated.abstract,
           }),
         ]);
+        emailNotification = {
+          status: ackRes.status,
+          recipients: ackRes.recipients,
+          messageId: ackRes.messageId,
+          response: ackRes.response,
+          errorMessage: ackRes.errorMessage,
+        };
       } else if (
         editorial &&
         d.status &&
-        d.status !== existing.status &&
-        (d.status === "ACCEPTED" ||
-          d.status === "REVISION_REQUIRED" ||
-          d.status === "REVISIONS_REQUIRED" ||
-          d.status === "DECLINED")
+        STAGE_EMAIL_STATUS_MAP[d.status] &&
+        (d.status !== existing.status || Boolean(d.logAction?.startsWith("Moved submission to ")))
       ) {
-        const mappedDecision =
-          d.status === "REVISIONS_REQUIRED" ? "REVISION_REQUIRED" : d.status;
-        await sendEditorialDecisionEmail({
+        const stageRes = await sendEditorialStageEmail({
           articleId: updated.id,
           title: updated.title,
-          decision: mappedDecision,
-          authors: updated.authors,
+          stage: STAGE_EMAIL_STATUS_MAP[d.status],
+          authors: emailTargets,
           notes: d.logNotes || null,
         });
+        emailNotification = {
+          status: stageRes.status,
+          recipients: stageRes.recipients,
+          messageId: stageRes.messageId,
+          response: stageRes.response,
+          errorMessage: stageRes.errorMessage,
+        };
       }
-    } catch {
-      // Mailer logs error cleanly into EmailLog
+    } catch (err) {
+      emailNotification = {
+        status: "FAILED",
+        recipients: [],
+        messageId: null,
+        response: null,
+        errorMessage: err instanceof Error ? err.message : "Mailer dispatch error",
+      };
     }
 
     revalidatePath("/", "layout");
 
     return NextResponse.json({
       article: updated,
+      emailNotification,
       compression: compressionMeta
         ? {
             originalBytes: compressionMeta.originalBytes,
